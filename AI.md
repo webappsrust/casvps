@@ -66099,8 +66099,7 @@ PATCH /api/{api_version}/users/settings
 | Generate invite | Button | Create invitation code/link |
 | Invite list | Table | All invites with status |
 | Expiration | Date picker | When invite expires |
-| Max uses | Number | How many times invite can be used |
-| Role | Dropdown | What role invited users get |
+| Invited username | Read-only | The account name selected by the administrator when creating this one-use invite |
 | Revoke | Button | Disable invite |
 
 ## Route Standards
@@ -66734,7 +66733,7 @@ Organizations - only for projects with multi-user collaboration.
 | `/api/{api_version}/server/auth/recovery/use` | POST | Use recovery key (2FA bypass) |
 | `/api/{api_version}/server/auth/verify` | POST | Verify email address |
 | `/api/{api_version}/server/auth/refresh` | POST | Refresh a web session: extends the idle expiry, rotates the session id (the old id is invalid at once and a replay answers `401`) and returns `{expires_at}`; a bearer token is not refreshable (it keeps its fixed lifetime and is rotated through the token endpoints, a bearer call answers `400`) |
-| `/api/{api_version}/server/auth/invite/user/{token}` | GET | Validate user invite token |
+| `/api/{api_version}/server/auth/invite/user/{token}` | GET | Validate the invite without consuming it; return `200` with `{ "valid": true, "username": "…", "expires_at": "…" }` for a valid invite. Return the generic `404` auth error for invalid, expired, or consumed tokens so clients can display the fixed invited username without revealing token state |
 | `/api/{api_version}/server/auth/invite/user/{token}` | POST | JSON `{ "email": "…", "password": "…" }`; atomically consume the single-use invite and create the account with its fixed invited username, normalized unique email and Argon2id password hash; return `201` with `{ "id": "…", "username": "…", "email": "masked", "status": "active|pending_verification" }`. Reject invalid/expired/used invite or duplicate email with the normal generic auth error. If email verification is required and SMTP works, send the verification link and keep the account pending; otherwise activate it |
 | `/api/{api_version}/server/auth/invite/server/{token}` | GET | Validate Server Admin invite token |
 | `/api/{api_version}/server/auth/invite/server/{token}` | POST | Complete admin invite (set username, password) |

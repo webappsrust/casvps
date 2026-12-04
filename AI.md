@@ -8904,6 +8904,8 @@ Wherever this specification says a setting is set "in `server.yml`", it means th
 | cache `redis` | `redis://`, `rediss://` (TLS) | `rediss://{user}:{password}@host:6379/0` |
 | cache over a Unix socket (type `valkey`; the protocol is the same for Redis) | `unix://` | `unix:///run/valkey/valkey.sock?db=0` (a local socket: no TLS, optional password as `unix://:{password}@/path`) |
 
+**SQLite location.** The `url` of a SQLite database is resolved to ONE plain absolute file path before it is opened, and the open helper ("SQLite Concurrency Contract") takes only that path, never a URL: a `file:` URL loses its scheme (`file:///var/lib/app/db/server.db` → `/var/lib/app/db/server.db`, percent-escapes decoded), a relative path is resolved under `{db_dir}`, and a URL that carries a query (`?mode=ro`, `?_pragma=...`) is refused at start with ONE error naming the key, because the pragmas, the busy timeout and the transaction mode belong to the helper. Passing the stored URL straight to the driver is a defect: the helper prefixes its own scheme and query, so a `file:` value becomes `file:file:///...` or `sqlite://file:///...`, which opens a different file (or none) and every write fails.
+
 **TLS ("the ssl equivalents").** There is NO default mode and no separate switch: TLS is on only when the connection string (or the fields) asks for it, and then it is enabled automatically and the certificate is NOT verified, so a self-signed certificate just works. Verification is opt-in. One meaning for every driver, written as the `sslmode` key (database) or the `tls` and `tls_skip_verify` keys (cache), or as the URL option in the table:
 
 | Mode | Meaning | Cache keys |
@@ -16174,17 +16176,17 @@ SQLite allows ONE writer at a time. Without the rules below, concurrent requests
 | Batches | Cleanup, retention, audit purge and import work in batches of at most 500 rows per transaction, with a short yield between batches (the scheduler tasks of PART 19). `VACUUM` runs only from a maintenance task on the write handle, never inside a transaction and never during a request |
 | Hot counters | Rate-limit counters, request metrics, session `last_used` and other per-request bookkeeping are NOT written per request. They live in memory and one goroutine flushes them in a single transaction every 30 s and on shutdown. `last_used` (a token's `last_used_at`, and a session's where the template has sessions) is updated only when the stored value is older than 60 seconds and then reaches the database with the next flush, so a token or session is written at most once a minute |
 | Retry | `write` retries a busy or locked error (`SQLITE_BUSY`, `SQLITE_LOCKED` and their extended codes) up to 5 times with exponential backoff (25 ms base, doubled each time) plus jitter, always inside the context deadline. A callback is never retried after its commit succeeded |
-| One process | Only the server process writes the file. A CLI or `--maintenance` command that runs while the server is up uses the same store helper (same pragmas, same busy timeout, short transactions). A second server instance is refused by the PID check; `--maintenance restore` requires the server to be stopped (the WebUI and API restore run the same flow inside the running server, see "Restore Behavior") |
+| One process | Only the server process writes the file. A CLI or `--maintenance` command that runs while the server is up uses the same store helper (same pragmas, same busy timeout, short transactions). A second server instance is refused by the PID check; `--maintenance restore` requires the server to be stopped (the WebUI and API restore run the same flow inside the running server, see "Restore Behavior"). A CLI or `--maintenance` command started as root drops to `{internal_name}:{internal_name}` (after creating any missing directory and repairing ownership as start steps 8b-8d do) BEFORE it opens the database or writes any app file, so no `-wal`, `-shm`, database, backup, key or `secrets.yml` file is ever left owned by root: such a file makes every write of the server fail with `attempt to write a readonly database` (or a permission error) until the next start repairs it |
 | Location | A local disk only, never NFS, SMB or a FUSE mount. The `-wal` and `-shm` files stay next to the database. In Docker the data volume is a local volume or bind mount |
 | Backups | The SQLite online backup API or `VACUUM INTO` through the write handle, never `cp` of a live file |
 | Shutdown | After in-flight requests drain: `PRAGMA wal_checkpoint(TRUNCATE)`, then close `read pool`, then `write pool` |
 | Observability | A write that waited more than 1 s logs WARN `db.busy` with `wait_ms` and the caller (never SQL parameters). The metrics `db_busy_total` and `db_write_wait_seconds` are exported (PART 21 → "Database Metrics") |
-| Test | A concurrency test runs 20 writer goroutines and 20 reader goroutines for 10 s against a temporary database and asserts zero `database is locked` errors |
+| Test | A concurrency test runs 20 writer goroutines and 20 reader goroutines for 10 s against a temporary database and asserts zero `database is locked` errors; a failure test makes the callback fail, makes the commit fail and (Rust) drops the write future between BEGIN and COMMIT, and asserts each time that the next write succeeds (the write connection is never left inside a transaction); and a path test opens the database from a `file:///` URL and an absolute path and asserts both reach the same file |
 
 ```rust
 use futures::future::BoxFuture;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
-use std::{str::FromStr, time::Duration};
+use std::time::Duration;
 
 /// One SQLite file: a single-connection write pool and a read pool (sqlx).
 pub struct Store {
@@ -16192,8 +16194,11 @@ pub struct Store {
     r: sqlx::SqlitePool,
 }
 
+/// `path` is the resolved absolute file path ("SQLite location"), never a URL; it is set as the file name,
+/// so no URL parsing can turn it into another file.
 pub async fn open_sqlite(path: &str, readers: u32) -> anyhow::Result<Store> {
-    let base = SqliteConnectOptions::from_str(&format!("sqlite://{path}"))?
+    let base = SqliteConnectOptions::new()
+        .filename(path)
         .create_if_missing(true)
         .journal_mode(SqliteJournalMode::Wal)
         .synchronous(SqliteSynchronous::Normal)
@@ -16203,6 +16208,15 @@ pub async fn open_sqlite(path: &str, readers: u32) -> anyhow::Result<Store> {
     let w = SqlitePoolOptions::new()
         .max_connections(1)
         .min_connections(1)
+        // The ONE write connection never returns to the pool inside a transaction: a write future dropped
+        // between BEGIN and COMMIT (a cancelled request) would otherwise make every later BEGIN fail.
+        // ROLLBACK outside a transaction is a harmless error, ignored here.
+        .after_release(|conn, _meta| {
+            Box::pin(async move {
+                let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
+                Ok(true)
+            })
+        })
         .connect_with(base.clone())
         .await?;
     let r = SqlitePoolOptions::new()
@@ -16222,13 +16236,19 @@ impl Store {
         let mut last: Option<anyhow::Error> = None;
         for attempt in 0..5u32 {
             let mut conn = self.w.acquire().await?;
-            sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
-            match f(&mut conn).await {
-                Ok(v) => {
-                    sqlx::query("COMMIT").execute(&mut *conn).await?;
-                    return Ok(v);
-                }
+            // BEGIN, the callback and COMMIT share one deadline; a busy BEGIN or COMMIT is retried like a busy callback
+            let attempt_result = tokio::time::timeout_at(deadline, async {
+                sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
+                let v = f(&mut conn).await?;
+                sqlx::query("COMMIT").execute(&mut *conn).await?;
+                anyhow::Ok(v)
+            })
+            .await
+            .unwrap_or_else(|_| Err(anyhow::anyhow!("database write timed out after 10 s")));
+            match attempt_result {
+                Ok(v) => return Ok(v),
                 Err(e) => {
+                    // Every failure after BEGIN (in the callback, at COMMIT, at the deadline) ends the transaction here
                     let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
                     if !is_busy(&e) {
                         return Err(e);
@@ -16251,9 +16271,16 @@ impl Store {
     }
 }
 
+/// SQLITE_BUSY (5) and SQLITE_LOCKED (6), with their extended codes (the primary code is the low byte).
+/// Matched by code, not by message: SQLITE_LOCKED reads "database table is locked".
 fn is_busy(err: &anyhow::Error) -> bool {
-    let msg = err.to_string();
-    msg.contains("SQLITE_BUSY") || msg.contains("SQLITE_LOCKED") || msg.contains("database is locked")
+    match err.downcast_ref::<sqlx::Error>() {
+        Some(sqlx::Error::Database(db)) => db
+            .code()
+            .and_then(|c| c.parse::<i32>().ok())
+            .is_some_and(|c| matches!(c & 0xff, 5 | 6)),
+        _ => false,
+    }
 }
 ```
 
@@ -27271,7 +27298,7 @@ document.addEventListener('click', function(e) {
 | `public.css` | `pages` | Placement and spacing of the public pages and the public header and footer | Third, on public pages |
 | `admin.css` | `pages` | The same for the admin panel (only where the admin panel exists) | Third, on admin pages instead of `public.css` |
 
-No other stylesheet is written by hand: a project never adds a file per page. The server also GENERATES stylesheets from its configuration and the tokens, each served as `/static/css/{name}.css` with an `ETag` from its inputs and never stored in the repository: `runtime.css` (layer `tokens`, linked right after `common.css`; the configurable runtime values such as `--toast-duration` and `--toast-duration-warning`, rendered from `server.notifications.webui`) and, only where the Swagger and GraphQL pages exist, `swagger-theme.css` and `graphql-theme.css` (built by `src/swagger/theme.go` and `src/graphql/theme.go` from the same tokens and linked only on those pages). The HTML links the files in this order and the service worker precaches the hand-written files (`PRECACHE_ASSETS`); the generated stylesheets are never precached because their content follows the configuration: they are fetched network-first and cached at runtime under their `?v=` stamp (for `runtime.css` the stamp includes the configuration hash); the layer order, not the file order, decides the cascade.
+No other stylesheet is written by hand: a project never adds a file per page. The server also GENERATES stylesheets from its configuration and the tokens, each served as `/static/css/{name}.css` with an `ETag` from its inputs and never stored in the repository: `runtime.css` (layer `tokens`, linked right after `common.css` on every page and ALWAYS generated: it carries the toast durations `--toast-duration` and `--toast-duration-warning` rendered from `server.notifications.webui`, plus the accent variables when a valid `web.ui.accent` is set, "Accent") and, only where the Swagger and GraphQL pages exist, `swagger-theme.css` and `graphql-theme.css` (built by `src/swagger/theme.go` and `src/graphql/theme.go` from the same tokens and linked only on those pages). The HTML links the files in this order and the service worker precaches the hand-written files (`PRECACHE_ASSETS`); the generated stylesheets are never precached because their content follows the configuration: they are fetched network-first and cached at runtime under their `?v=` stamp (for `runtime.css` the stamp includes the configuration hash); the layer order, not the file order, decides the cascade.
 
 ### Additional tokens
 

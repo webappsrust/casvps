@@ -1531,7 +1531,7 @@ For complete details, see AI.md PART 0, 1
 .long-string, .ip-address, .api-token, .hash {
   word-break: break-all;
   overflow-wrap: break-word;
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 ```
 
@@ -10921,6 +10921,8 @@ src/
 # Terminal/TUI
 crossterm = "{version}"
 ratatui = "{version}"
+terminal_size = "{version}"
+unicode-width = "{version}"
 
 # CLI
 clap = { version = "{version}", features = ["derive", "env"] }
@@ -12076,11 +12078,12 @@ PHASE 5: Server startup (actual server start)
 |------|----------|
 | **One event, one line** | Every event is logged exactly once, as a plain-text log line (no icons, colors or box drawing: "Console Output Rules"). A decorated copy of the same event (`✅ GraphQL API enabled`, `⚠️ Failed to start ...`, `📡 For documentation see ...`, `🕐 Ready: ...`) is a second line and is forbidden. The startup banner and `--status` are the only decorated output |
 | **No extra console lines** | Nothing but the banner (step 20) and log lines is written to the console at startup. "Ready", "Documentation" and "feature enabled" announcements are NOT separate lines: the banner carries the URLs, and a feature is logged once at INFO when it starts |
-| **The banner is one write** | The banner is built as ONE string and written with ONE write while holding the lock the logger uses, so no log line from any goroutine (Tor, I2P, scheduler, file watcher) can land between two banner lines. Work that finishes after step 20 is logged after the banner |
-| **Banner header** | `{appName} · {version}` always shows the version. The first-run state is the separate setup block, never a replacement for the version |
+| **The banner is one write** | The banner is built as ONE string and written with ONE write while holding the lock the logger uses (the process stdout lock, which the logger's console writer takes for every line), so no log line from any goroutine (Tor, I2P, scheduler, file watcher) can land between two banner lines. Work that finishes after step 20 is logged after the banner |
+| **Banner header** | `{appName} · {version}` always shows the version. The first-run state is the line after the banner, never a replacement for the version |
+| **Banner order** | The banner (step 20) follows the startup log lines and nothing credential- or setup-related comes before it: the setup URL line follows the banner in the same write, and the setup token is never in console output except the TTY-only disclosure |
 | **Disabled is silent** | An optional feature that is not active logs nothing at INFO or above: I2P with `server.i2p.enabled: false` (step 17b: "skip entirely"), or a feature the project does not have. A missing Tor binary logs only the one INFO line of step 17 |
 | **Failure wording** | `Failed to start {feature}: {reason}` is only for an enabled feature that failed, logged ONCE at WARN (step 17: "log WARN, continue") |
-| **Tests** | A startup test captures the console and asserts: no emoji outside the banner, every log message appears once, the banner lines are contiguous, and a default start (I2P off) has no I2P line |
+| **Tests** | A startup test captures the console and asserts: no emoji outside the banner, every log message appears once, the banner lines are contiguous, and a default start (I2P off) has no I2P line. A banner test renders every layout (Plain with stdout not a TTY, Boxed, Lines, Micro) and asserts the lines and their order from "Responsive Startup Banner", the `Server started on` timestamp format, no box and no emoji in Plain, no box line wider than the terminal, and the setup URL line right after the banner |
 
 ### Daemonization (--daemon flag)
 
@@ -17067,10 +17070,10 @@ Server-Timing: db;dur=12.4, render;dur=3.1, total;dur=18.7
 | Rule | Detail |
 |------|--------|
 | **Declared first** | Every third-party service is declared in IDEA.md `## Business logic` → `### Trust boundaries & external services` with: name, the purpose that needs it, the data that leaves the server or the browser (never credentials, account identifiers or more of the client address than the call needs), the policy URL and the failure mode. A service that is not declared there is not added, and one whose purpose the application does not have is refused |
-| **Code is never third-party** | Scripts, stylesheets, fonts and icons are served from `'self'` (`script-src 'self'` never changes). A service supplies data or media only: map tiles, geocoding results, routing results, an embedded video. A map or media library is a pinned release vendored under `static/vendor/{tool}/`, loaded only by the page that uses it, exactly like the Swagger and GraphiQL libraries ("Vendor files") |
+| **Code is never third-party, except the defined exceptions** | Scripts, stylesheets, fonts and icons are served from `'self'`, and `script-src` stays `'self'` except for these exceptions, the complete list: (1) **analytics**: the provider configured in `server.tracking`, only after the visitor's analytics consent and never over Tor or I2P ("Tracking and CSP"); (2) **CAPTCHA**: the selected provider, only on the forms it protects ("Captcha providers"); (3) **embedded media**: a player or post frame from a named `frame-src` host, loaded only after the visitor's click and only with the Preferences consent the embed placeholder asks for ("Embedded media" below). Each exception adds its provider's hosts by name, only on the pages that use it, only while the feature is configured, never `'unsafe-inline'`, a wildcard scheme or another provider; a third-party script outside this list is a defect. Otherwise a service supplies data or media only: map tiles, geocoding results, routing results, an embedded video. A map or media library is a pinned release vendored under `static/vendor/{tool}/`, loaded only by the page that uses it, exactly like the Swagger and GraphiQL libraries ("Vendor files") |
 | **Server-side by default** | A call the server can make is made by the server: geocoding, routing, search and data APIs are server-side calls with the outbound-URL policy of "Remote URL Fetching" (a configured host, never a request-supplied URL), a timeout, a response cache, the provider's rate limit and an identifying `User-Agent`; the browser never contacts them (`connect-src` stays `'self'`). Only media the browser must load itself (map tiles, a video frame) may be contacted by the browser, and then through the rules below |
 | **Disclosed** | Every enabled service is listed in `server.privacy.third_party.services` automatically (name, purpose, `data_sent`, `policy_url`) and therefore on `/server/privacy`; the admin list cannot remove an entry for a service that is enabled. A service that gets the visitor's address from the browser says so in `data_sent` |
-| **Narrow CSP** | An enabled service that the browser contacts adds its host, by name, to the one directive it needs (`img-src` for tiles, `frame-src` for an embed) and only on the pages that use it (the default `img-src` already allows `https:`; an operator who tightens it keeps the named hosts): never `script-src` or `connect-src` |
+| **Narrow CSP** | An enabled service that the browser contacts adds its host, by name, to the one directive it needs (`img-src` for tiles, `frame-src` for an embed) and only on the pages that use it (the default `img-src` already allows `https:`; an operator who tightens it keeps the named hosts): never `script-src` or `connect-src`, except the three defined exceptions above |
 | **Failure is quiet** | When a service is down, slow or refused, the feature degrades to a text fallback (coordinates and a link, the address as text) and the page still renders; a service never blocks the page and never fails a request that did not need it |
 | **Tor and I2P** | A request that arrives over Tor or I2P never makes the browser contact a clearnet host ("Third-party clearnet embeds"): a map is shown only through the tile proxy below, otherwise the map is replaced by its text fallback |
 | **Terms of use** | The provider's usage policy is part of the contract: the attribution the license requires is always visible, bulk download and prefetching are never done, an identifying `User-Agent` and a `Referer` are sent where the policy asks for them, and a provider that forbids the use is not used. The public OpenStreetMap servers are for modest use; an application with real map traffic points `tile_url` at its own or a commercial tile server |
@@ -23671,9 +23674,12 @@ fn get_api_response_format(req: &Request) -> &'static str {
 | **1** | `Accept: application/json` header | `Accept: application/json` | JSON (the same data the API route returns) |
 | **2** | `Accept: text/html` header | `Accept: text/html` | HTML |
 | **3** | `Accept: text/plain` header | `Accept: text/plain` | Plain text |
-| **4** | User-Agent (browser detection) | Browser visit | HTML |
-| **5** | CLI/curl (no browser UA) | `curl /joke` | Plain text |
-| **6** | Default | Any request | HTML |
+| **4** | Our own client (`is_our_cli_client`: User-Agent `{project_name}-cli/…`) | `{project_name}-cli` with no explicit `Accept` | JSON (it is interactive and renders its own TUI/GUI) |
+| **5** | Text browser (`is_text_browser`) | lynx, w3m | HTML (the no-JS variant) |
+| **6** | HTTP tool (`is_http_tool`: curl, wget, httpie; an empty User-Agent is not one) | `curl /joke` | Plain text |
+| **7** | Default (browsers and every unrecognized client) | Browser visit | HTML |
+
+**Our client always sends `Accept: application/json` as well**, so it gets JSON from priority 1 on every route and never depends on User-Agent detection; priority 4 covers an older client or a request made without the header. This table, `detect_client_type` and the response matrix are the same order.
 
 **Mapping for `Accept: application/json` on a frontend route.** The paired API route is the same path under the API prefix: `/jokes/random` is `/api/{api_version}/jokes/random`, `/server/about` is `/api/{api_version}/server/about`; the JSON is that route's response, byte for byte for a deterministic document. A document that carries per-request state (a fresh CAPTCHA challenge, a one-use token reveal) is one issuance: the frontend negotiation calls the API handler once and returns its output, while two independent GETs share fields and schema only. The pairing rule (PART 1) guarantees the pair exists, so a page never has "no API route": a form or tool page whose API operation is not a plain `GET` pairs with the `GET` form descriptor of that API route (as `GET /api/{api_version}/server/contact` does for the contact form), and a hub or information page pairs with an API route that returns the same structured content. A page found without a pair is a defect fixed by adding the pair, never by inventing a JSON shape for the page; the documented exceptions are `/server/preferences/tokens`, a public form shell whose API operations are all Bearer-only, and the one-shot emailed status link `/server/security/report/{tracking_id}`, which is token-gated and deliberately has no API mirror; neither has a JSON pair, and `Accept: application/json` on them answers `406`.
 
@@ -24224,7 +24230,7 @@ See the **"Themes (NON-NEGOTIABLE - PROJECT-WIDE)"** section for the complete th
 
 **Key Points:**
 - Swagger/GraphQL UIs automatically use the same theme as the rest of the application
-- Theme switching is synchronized across all components (no page reload)
+- Theme switching is synchronized across all components: the header toggle is a form POST that reloads the page without JavaScript, and `app.js` upgrades it to switch in place with no reload (one contract, "Themes (NON-NEGOTIABLE - PROJECT-WIDE)")
 - BOTH light AND dark themes MUST be easy to read with no color conflicts
 - File locations: `src/swagger/theme.rs` and `src/graphql/theme.rs`
 
@@ -25326,149 +25332,168 @@ fn is_dev_tld(host: &str, project_name: &str) -> bool {
 
 ### Responsive Startup Banner
 
-**Banner MUST adapt to terminal size. Phone SSH users are common.** The server banner decides on COLUMNS only (rows are ignored because a banner scrolls); its 40, 60 and 80 column boundaries are the same as the terminal size modes of `common::terminal`. It is a separate module from `common::banner` (client, TUI and GUI), and it takes one `ServerBannerInfo`.
+**ONE banner, defined here. Every layout prints the same lines in the same order and only drops decoration to fit; a project never adds a logo, ASCII art, a separate "Debug" line or any line that is not in the table.** The banner decides on COLUMNS only (rows are ignored because a banner scrolls). It is a separate module from `common::banner` (client, TUI and GUI), and it takes one `ServerBannerInfo`.
 
-| Terminal Size | Banner Style | Example |
-|---------------|--------------|---------|
-| **NO_COLOR / TERM=dumb** | Use plain text. Nothing overrides a non-empty `NO_COLOR`; under `TERM=dumb` only explicit CLI `--color=on` adds ANSI color. Non-TTY output stays plain | `AppName v1.0.0` |
-| **≥80 cols** | Full ASCII art + icons + URLs | Full branded banner |
-| **60-79 cols** | Icons + text only, no ASCII art | `🚀 AppName v1.0.0` |
-| **40-59 cols** | Minimal text, no icons | `AppName 1.0.0` then each URL on its own line (`https://app.example.com`) |
-| **<40 cols** | Single line only | `AppName https://app.example.com` (the first URL) |
+**The lines, in this order, in every layout:**
 
-**Every mode keeps the resolved listening URL** ("Listening on": the resolved `{fqdn}`, never the raw bind address, and never shortened to `:port`); the narrow modes drop labels, icons and extras, never the URL. A URL longer than the terminal wraps instead of being cut.
+| # | Line (`en`) | Shown |
+|---|-------------|-------|
+| 1 | `{app_name} · {project_version}` | Always; the version is never replaced (the first-run state is the line after the banner) |
+| 2 | `Running in mode: {app_mode}` | Always; `{app_mode}` is `GetAppModeString()`: `production` or `development`, with ` [debugging]` appended when debugging is on, never a separate line |
+| 3 | `Tor: http://{onion_address}` | Only while the hidden service runs and its address is known |
+| 4 | `I2P: http://{i2p_address}` | Only while I2P runs and its address is known |
+| 5 | `SMTP: {smtp_address}:{smtp_port}` | Only while the project's SMTP listener runs |
+| 6 | `Listening on {url}` | One line per clearnet URL: the resolved `{fqdn}` (an IPv6 literal in brackets), never the raw bind address and never shortened to `:port` |
+| 7 | `Server started on {startup_datetime}` | Always, in the one user-facing timestamp format (`%B %d, %Y at %H:%M:%S %Z`, `December 04, 2026 at 18:19:15 EST`), never another layout |
+
+After the banner, in the same single write: on first run, ONE line `Setup URL: {proto}://{fqdn}/server/{admin_path}/setup` (`cli.banner_setup_url_label`); the setup token itself is never part of this output and is disclosed only on an interactive operator TTY ("Setup-token delivery is separate from the startup banner"). Labels come from the i18n keys `cli.running_in_mode_label`, `cli.banner_onion_label`, `cli.banner_i2p_label`, `cli.banner_smtp_label`, `cli.banner_listening_label`, `cli.banner_started_label`, `cli.banner_setup_url_label`; the strings above are the `en` values.
+
+**Layouts: the four console widths (the same boundaries as the `SizeMode` of "Terminal Size Detection": small = Micro, medium = Minimal, large = Compact, x-large = Standard and wider), checked in this order:**
+
+| Condition | Layout |
+|-----------|--------|
+| stdout is not a TTY (`docker logs`, a container log driver, journald or another service manager, a pipe, a file), a non-empty `NO_COLOR`, `TERM=dumb`, or `output.emoji: false` | **Plain:** the lines, no icons, no box, no ANSI |
+| **small**: under 40 columns | One line: `{app_name} {first URL}` |
+| **medium**: 40-59 columns | The lines, no icons, no box |
+| **large**: 60-79 columns | The lines with icons, no box |
+| **x-large**: 80 columns or more | **Boxed:** the "Banner Examples": icons, a rounded box sized to its widest line, a divider between the groups (line 1 / line 2 / lines 3-5 / lines 6-7); when the box does not fit (a long URL), the large layout |
+
+The box is drawn only when it fits, so a border never wraps; a long URL in the other layouts wraps instead of being cut. **Resize (SIGWINCH):** the width is read at the moment the banner prints, the value the resize watcher keeps current ("Resize Handling": `SIGWINCH` on Unix, polling on Windows), so a resize before the banner takes effect; the banner is printed once and is never redrawn after a later resize. Icons: 🚀 and 📦 on line 1, 🔒 (production) or 🔧 (development) on line 2, 🧅 Tor, 🔗 I2P, 📧 SMTP, 📡 Listening on, ✅ Server started on. `--color` changes ANSI color only, never the layout.
 
 ```rust
 // src/server/banner.rs
 
+use std::io::{IsTerminal, Write};
 use terminal_size::{terminal_size, Width};
+use unicode_width::UnicodeWidthStr;
 
 // ServerBannerInfo is everything the server banner shows; the startup flow fills it from the resolved placeholders
 // ("Banner Placeholders (Must Be Defined)") and nothing else is read by the banner.
 pub struct ServerBannerInfo {
     pub app_name: String,
     pub version: String,
+    // get_app_mode_string(): "production" or "development", plus " [debugging]" when debugging is on
     pub app_mode: String,
-    // "Server started on" value, localized timestamp ("%B %d, %Y at %H:%M:%S %Z")
+    // "Server started on" value, "%B %d, %Y at %H:%M:%S %Z" in the server timezone
     pub startup_datetime: String,
+    // resolved clearnet URLs, one "Listening on" line each
     pub urls: Vec<String>,
-    // empty when the overlay is not enabled and running
-    pub onion_address: String,
-    pub i2p_address: String,
-    // empty when SMTP is not configured
+    // full overlay URLs (http://….onion, http://….b32.i2p) and host:port; empty when not running
+    pub onion_url: String,
+    pub i2p_url: String,
     pub smtp_address: String,
-    // first-run setup URL, empty after setup is complete
+    // first-run setup URL, empty after setup is complete; the banner never receives a credential
     pub setup_url: String,
-    pub force_color: Option<bool>,
-    pub lang: String,
 }
 
-// Full and Compact print the URL list, then non-empty startup_datetime, onion_address, i2p_address and smtp_address in that order.
-// The banner never receives or prints credentials. Plain also prints startup_datetime and setup_url.
-pub fn print_server_startup_banner(info: &ServerBannerInfo) {
-    let (app_name, version, app_mode, urls, force_color, _lang) = (info.app_name.as_str(), info.version.as_str(), info.app_mode.as_str(), info.urls.as_slice(), info.force_color, info.lang.as_str());
-    let width = terminal_size().map(|(Width(w), _)| w as usize).unwrap_or(80);
+// One line of the table above: plain for the Plain layout, fancy (with its icon) for the others
+struct BannerLine {
+    plain: String,
+    fancy: String,
+}
 
-    // Use shared color/emoji detection (respects --color flag, config, NO_COLOR, TERM)
-    // See PART 8 for color_enabled() and emoji_enabled() priority order
-    let use_emojis = output::emoji_enabled();
-    let use_colors = output::color_enabled(force_color);
+fn icon_line(icon: &str, text: String) -> BannerLine {
+    BannerLine { fancy: format!("{icon} {text}"), plain: text }
+}
 
-    // Plain mode: EmojiEnabled() is false (TERM=dumb, a non-empty NO_COLOR, or output.emoji: false); --color=off alone disables ANSI only
-    if !use_emojis {
-        print_server_banner_plain(info);
-        return;
+// The lines in table order, grouped for the box dividers; an optional line that is empty is left out
+fn banner_groups(info: &ServerBannerInfo) -> Vec<Vec<BannerLine>> {
+    let mode_icon = if info.app_mode.starts_with("development") { "🔧" } else { "🔒" };
+    let mut groups = vec![
+        vec![BannerLine {
+            plain: format!("{} · {}", info.app_name, info.version),
+            fancy: format!("🚀 {} · 📦 {}", info.app_name, info.version),
+        }],
+        vec![icon_line(mode_icon, format!("{}: {}", i18n::t("cli.running_in_mode_label"), info.app_mode))],
+    ];
+    let overlays: Vec<BannerLine> = [
+        ("🧅", "cli.banner_onion_label", &info.onion_url),
+        ("🔗", "cli.banner_i2p_label", &info.i2p_url),
+        ("📧", "cli.banner_smtp_label", &info.smtp_address),
+    ]
+    .into_iter()
+    .filter(|(_, _, value)| !value.is_empty())
+    .map(|(icon, key, value)| icon_line(icon, format!("{}: {}", i18n::t(key), value)))
+    .collect();
+    if !overlays.is_empty() {
+        groups.push(overlays);
     }
+    let mut tail: Vec<BannerLine> = info
+        .urls
+        .iter()
+        .map(|url| icon_line("📡", format!("{} {}", i18n::t("cli.banner_listening_label"), url)))
+        .collect();
+    tail.push(icon_line("✅", format!("{} {}", i18n::t("cli.banner_started_label"), info.startup_datetime)));
+    groups.push(tail);
+    groups
+}
 
+/// Builds the banner and the line after it as ONE string, in the layout the table above selects.
+pub fn render_server_startup_banner(info: &ServerBannerInfo) -> String {
+    let groups = banner_groups(info);
+    let width = terminal_size().map(|(Width(w), _)| w as usize);
+    let mut out = String::new();
     match width {
-        w if w >= 80 => print_server_banner_full(info, use_colors),
-        w if w >= 60 => print_server_banner_compact(info, use_colors),
-        w if w >= 40 => print_server_banner_minimal(app_name, version, urls),
-        _ => print_server_banner_micro(app_name, urls),
-    }
-}
-
-pub fn print_server_banner_plain(info: &ServerBannerInfo) {
-    // Plain text - no emojis, no ASCII art
-    println!("{} v{}", info.app_name, info.version);
-    println!("{}: {}", i18n::t("cli.running_in_mode_label"), info.app_mode);
-    for url in &info.urls {
-        println!("  {}", url);
-    }
-    if !info.startup_datetime.is_empty() {
-        println!("{}: {}", i18n::t("cli.banner_started_label"), info.startup_datetime);
+        Some(_) if !std::io::stdout().is_terminal() || !output::emoji_enabled() => plain(&groups, &mut out),
+        None => plain(&groups, &mut out),
+        // small
+        Some(w) if w < 40 => match info.urls.first() {
+            Some(url) => out.push_str(&format!("{} {}\n", info.app_name, url)),
+            None => out.push_str(&format!("{}\n", info.app_name)),
+        },
+        // medium: the lines without icons
+        Some(w) if w < 60 => plain(&groups, &mut out),
+        // x-large draws the box when it fits; large (and an x-large box that does not fit) prints the lines with icons
+        Some(w) => match if w >= 80 { render_box(&groups, w) } else { None } {
+            Some(boxed) => out.push_str(&boxed),
+            None => {
+                for line in groups.iter().flatten() {
+                    out.push_str(&line.fancy);
+                    out.push('\n');
+                }
+            }
+        },
     }
     if !info.setup_url.is_empty() {
-        println!("Setup URL: {}", info.setup_url);
+        out.push_str(&format!("{}: {}\n", i18n::t("cli.banner_setup_url_label"), info.setup_url));
+    }
+    out
+}
+
+fn plain(groups: &[Vec<BannerLine>], out: &mut String) {
+    for line in groups.iter().flatten() {
+        out.push_str(&line.plain);
+        out.push('\n');
     }
 }
 
-pub fn print_server_banner_full(info: &ServerBannerInfo, _use_colors: bool) {
-    let (app_name, version, app_mode, urls) = (info.app_name.as_str(), info.version.as_str(), info.app_mode.as_str(), info.urls.as_slice());
-    // Full ASCII art logo (useColors gates ANSI styling of the art/labels)
-    println!("{}", get_ascii_art(app_name));
-    println!();
-    println!("🚀 {} v{}", app_name, version);
-    print_server_banner_app_mode_line(app_mode, true);
-    println!();
-    for url in urls {
-        println!("  🌐 {}", url);
+/// Draws the rounded box sized to its widest line (display width: emoji count as two columns);
+/// None when the box does not fit the terminal, so its border never wraps.
+fn render_box(groups: &[Vec<BannerLine>], width: usize) -> Option<String> {
+    let inner = groups.iter().flatten().map(|l| l.fancy.width()).max().unwrap_or(0);
+    if inner + 6 > width {
+        return None;
     }
-    print_server_banner_extras(info);
-    println!();
-}
-
-pub fn print_server_banner_compact(info: &ServerBannerInfo, _use_colors: bool) {
-    let (app_name, version, app_mode, urls) = (info.app_name.as_str(), info.version.as_str(), info.app_mode.as_str(), info.urls.as_slice());
-    // No ASCII art, just icons and text (useColors gates ANSI styling)
-    println!("🚀 {} v{}", app_name, version);
-    print_server_banner_app_mode_line(app_mode, true);
-    for url in urls {
-        println!("🌐 {}", url);
-    }
-    print_server_banner_extras(info);
-}
-
-pub fn print_server_banner_minimal(app_name: &str, version: &str, urls: &[String]) {
-    // Abbreviated, no icons
-    println!("{} {}", app_name, version);
-    for url in urls {
-        // The full resolved URL, never shortened to host:port
-        println!("{}", url);
-    }
-}
-
-pub fn print_server_banner_micro(app_name: &str, urls: &[String]) {
-    // Single line for very narrow terminals
-    if let Some(url) = urls.first() {
-        println!("{} {}", app_name, url);
-    } else {
-        println!("{}", app_name);
-    }
-}
-
-// print_server_banner_extras prints, in this order, each non-empty extra of the info (Full and Compact levels only)
-pub fn print_server_banner_extras(info: &ServerBannerInfo) {
-    let extras = [
-        ("cli.banner_started_label", &info.startup_datetime),
-        ("cli.banner_onion_label", &info.onion_address),
-        ("cli.banner_i2p_label", &info.i2p_address),
-        ("cli.banner_smtp_label", &info.smtp_address),
-    ];
-    for (key, value) in extras {
-        if !value.is_empty() {
-            println!("  {}: {}", i18n::t(key), value);
+    let bar = "─".repeat(inner + 4);
+    let mut out = format!("╭{bar}╮\n");
+    for (i, group) in groups.iter().enumerate() {
+        if i > 0 {
+            out.push_str(&format!("├{bar}┤\n"));
+        }
+        for line in group {
+            out.push_str(&format!("│  {}{}  │\n", line.fancy, " ".repeat(inner - line.fancy.width())));
         }
     }
+    out.push_str(&format!("╰{bar}╯\n"));
+    Some(out)
 }
 
-pub fn print_server_banner_app_mode_line(app_mode: &str, use_icons: bool) {
-    if use_icons {
-        let icon = if app_mode == "development" { "🔧" } else if app_mode == "debug" { "🐛" } else { "🔒" };
-        println!("{} {}: {}", icon, i18n::t("cli.running_in_mode_label"), app_mode);
-    } else {
-        println!("{}: {}", i18n::t("cli.running_in_mode_label"), app_mode);
-    }
+/// Writes the whole banner with ONE write while holding the stdout lock the logger's console writer uses,
+/// so no log line from another task lands inside it ("The banner is one write").
+pub fn print_server_startup_banner(info: &ServerBannerInfo) {
+    let banner = render_server_startup_banner(info);
+    let mut stdout = std::io::stdout().lock();
+    let _ = stdout.write_all(banner.as_bytes());
 }
 ```
 
@@ -25656,7 +25681,7 @@ format_url(host, 8443, true);
 **Example (Production with SSL + Tor on 443):**
 ```
 ╭───────────────────────────────────────────────────────────╮
-│  🚀 {PROJECT_NAME} · 📦 {project_version}                  │
+│  🚀 {app_name} · 📦 {project_version}                       │
 ├───────────────────────────────────────────────────────────┤
 │  🔒 Running in mode: production                           │
 ├───────────────────────────────────────────────────────────┤
@@ -25670,7 +25695,7 @@ format_url(host, 8443, true);
 **Example (Full Banner with Tor + I2P + SMTP):**
 ```
 ╭───────────────────────────────────────────────────────────╮
-│  🚀 {PROJECT_NAME} · 📦 {project_version}                  │
+│  🚀 {app_name} · 📦 {project_version}                       │
 ├───────────────────────────────────────────────────────────┤
 │  🔒 Running in mode: {app_mode}                           │
 ├───────────────────────────────────────────────────────────┤
@@ -25686,7 +25711,7 @@ format_url(host, 8443, true);
 **Example (Production on port 8080):**
 ```
 ╭───────────────────────────────────────────────────────────╮
-│  🚀 {PROJECT_NAME} · 📦 {project_version}                  │
+│  🚀 {app_name} · 📦 {project_version}                       │
 ├───────────────────────────────────────────────────────────┤
 │  🔒 Running in mode: production                           │
 ├───────────────────────────────────────────────────────────┤
@@ -25698,11 +25723,9 @@ format_url(host, 8443, true);
 **Example (Development on port 8080):**
 ```
 ╭───────────────────────────────────────────────────────────╮
-│  🚀 {PROJECT_NAME} · 📦 {project_version}                  │
+│  🚀 {app_name} · 📦 {project_version}                       │
 ├───────────────────────────────────────────────────────────┤
 │  🔧 Running in mode: development                          │
-├───────────────────────────────────────────────────────────┤
-│  🌐 HTTP:  {proto}://{fqdn}:{port}                        │
 ├───────────────────────────────────────────────────────────┤
 │  📡 Listening on {proto}://{fqdn}:{port}                  │
 │  ✅ Server started on {startup_datetime}                  │
@@ -25712,11 +25735,9 @@ format_url(host, 8443, true);
 **Example (Development IPv6 on port 8080):**
 ```
 ╭───────────────────────────────────────────────────────────╮
-│  🚀 {PROJECT_NAME} · 📦 {project_version}                  │
+│  🚀 {app_name} · 📦 {project_version}                       │
 ├───────────────────────────────────────────────────────────┤
 │  🔧 Running in mode: development                          │
-├───────────────────────────────────────────────────────────┤
-│  🌍 IPv6:  {proto}://[{fqdn}]:{port}                      │
 ├───────────────────────────────────────────────────────────┤
 │  📡 Listening on {proto}://[{fqdn}]:{port}                │
 │  ✅ Server started on {startup_datetime}                  │
@@ -25726,7 +25747,7 @@ format_url(host, 8443, true);
 **Example (Production on port 80):**
 ```
 ╭───────────────────────────────────────────────────────────╮
-│  🚀 {PROJECT_NAME} · 📦 {project_version}                  │
+│  🚀 {app_name} · 📦 {project_version}                       │
 ├───────────────────────────────────────────────────────────┤
 │  🔒 Running in mode: production                           │
 ├───────────────────────────────────────────────────────────┤
@@ -25738,7 +25759,7 @@ format_url(host, 8443, true);
 **Example (Production with debugging enabled):**
 ```
 ╭───────────────────────────────────────────────────────────╮
-│  🚀 {PROJECT_NAME} · 📦 {project_version}                  │
+│  🚀 {app_name} · 📦 {project_version}                       │
 ├───────────────────────────────────────────────────────────┤
 │  🔒 Running in mode: {app_mode} [debugging]               │
 ├───────────────────────────────────────────────────────────┤
@@ -25750,11 +25771,9 @@ format_url(host, 8443, true);
 **Example (First Run - Setup Required):**
 ```
 ╭───────────────────────────────────────────────────────────╮
-│  🚀 {PROJECT_NAME} · 📦 {project_version}                  │
+│  🚀 {app_name} · 📦 {project_version}                       │
 ├───────────────────────────────────────────────────────────┤
 │  🔧 Running in mode: {app_mode}                           │
-├───────────────────────────────────────────────────────────┤
-│  🌐 HTTP:  {proto}://{fqdn}:{port}                        │
 ├───────────────────────────────────────────────────────────┤
 │  📡 Listening on {proto}://{fqdn}:{port}                  │
 │  ✅ Server started on {startup_datetime}                  │
@@ -25773,75 +25792,39 @@ Setup URL: {proto}://{fqdn}/server/{admin_path}/setup
 
 ### Banner Size Variants
 
-**All banners adapt to terminal width at runtime. Examples below show each size variant.**
+**The layouts of "Responsive Startup Banner", same lines, same order, by console width (small, medium, large, x-large).** The x-large (Boxed) layout is shown in "Banner Examples".
 
-**60-79 cols (Compact - no ASCII art, icons + text):**
+**large (60-79 columns, or x-large when the box does not fit):**
 ```
-🚀 {PROJECT_NAME} v{project_version}
-🔒 Mode: {app_mode}
-📡 Listening: {proto}://{fqdn}:{port}
-✅ Started: {startup_datetime}
-```
-
-**60-79 cols (Compact - First Run):**
-```
-🚀 {PROJECT_NAME} v{project_version}
-🔧 Mode: {app_mode}
-🌐 {proto}://{fqdn}:{port}
-📡 Listening: {proto}://{fqdn}:{port}
-✅ Started: {startup_datetime}
-
-[setup token disclosed separately on an interactive operator TTY only]
-Setup URL: {proto}://{fqdn}/server/{admin_path}/setup
-(This token is shown once.)
+🚀 {app_name} · 📦 {project_version}
+🔧 Running in mode: development [debugging]
+🧅 Tor: http://{onion_address}
+📡 Listening on {proto}://{fqdn}:{port}
+✅ Server started on {startup_datetime}
 ```
 
-**40-59 cols (Minimal - abbreviated, no icons):**
+**medium (40-59 columns):** the same lines as Plain below.
+
+**small (under 40 columns):**
 ```
-{PROJECT_NAME} {project_version}
-{app_mode}
-{fqdn}:{port}
+{app_name} {proto}://{fqdn}:{port}
 ```
 
-**40-59 cols (Minimal - First Run):**
+**Plain (stdout not a TTY, as under `docker logs` or journald; a non-empty `NO_COLOR`; `TERM=dumb`):**
 ```
-{PROJECT_NAME} {project_version}
-{app_mode}
-{fqdn}:{port}
-[setup token disclosed separately on an interactive operator TTY only]
+{app_name} · {project_version}
+Running in mode: production
+Tor: http://{onion_address}
+Listening on {proto}://{fqdn}
+Server started on {startup_datetime}
+```
+
+**First run, any layout (the line after the banner, in the same write):**
+```
 Setup URL: {proto}://{fqdn}/server/{admin_path}/setup
 ```
 
-**<40 cols (Micro - single line):**
-```
-{PROJECT_NAME} :{port}
-```
-
-**<40 cols (Micro - First Run):**
-```
-{PROJECT_NAME} :{port} [SETUP]
-```
-
-**NO_COLOR / TERM=dumb (plain; under `TERM=dumb` only, an explicit `--color=on` may add ANSI color):**
-```
-{PROJECT_NAME} v{project_version}
-Mode: {app_mode}
-Listening: {proto}://{fqdn}:{port}
-Started: {startup_datetime}
-```
-
-**NO_COLOR / TERM=dumb (Plain - First Run):**
-```
-{PROJECT_NAME} v{project_version}
-Mode: {app_mode}
-URL: {proto}://{fqdn}:{port}
-Listening: {proto}://{fqdn}:{port}
-Started: {startup_datetime}
-Setup URL: {proto}://{fqdn}/server/{admin_path}/setup
-[setup token disclosed separately on an interactive operator TTY only]
-```
-
-**--color flag overrides (applies to all sizes):**
+**--color flag (ANSI color only; the layout never changes):**
 ```bash
 # Force colors on (TTY only; also under TERM=dumb; never under a non-empty NO_COLOR)
 {project_name} --color=on
@@ -25857,14 +25840,14 @@ Setup URL: {proto}://{fqdn}/server/{admin_path}/setup
 
 | Output | Icons | ASCII Art | Colors | Format |
 |--------|-------|-----------|--------|--------|
-| **Startup banner** | ✅ Responsive | ✅ If ≥80 cols | ✅ Yes | Pretty, adapts to terminal |
+| **Startup banner** | ✅ Responsive (none when stdout is not a TTY) | ❌ Never (a box at x-large only) | ✅ Yes (TTY only) | The seven lines of "Responsive Startup Banner", by console width |
 | **Interactive console** | ✅ Yes | ✅ Yes | ✅ Yes | Pretty |
 | **Log files** | ❌ Never | ❌ Never | ❌ Never | Raw text |
 | **Log output (stdout)** | ❌ Never | ❌ Never | ❌ Never | Raw text |
 | **Background tasks / scheduler** | ❌ Never | ❌ Never | ❌ Never | Log files only — never console |
 | **Health checks / probes** | ❌ Never | ❌ Never | ❌ Never | Log files only — never console |
 
-**Note:** Startup banner adapts to terminal width. ASCII art only shown at ≥80 columns. Icons reduced at <60 columns. See "Responsive Startup Banner" section.
+**Note:** Startup banner adapts to the console width (small, medium, large, x-large): the box only at x-large, icons from large up, never ASCII art. See "Responsive Startup Banner" section.
 
 **Log content is ALWAYS plain text: no icons, no colors, no ANSI, no box drawing (tracing-subscriber with non-ANSI formatter for file sinks).** The line layout is the kind's configured `format` (`server.logs.{kind}.format`): the default `text` layout below, or one JSON object per line when a kind is configured `json` (the audit log is always JSON Lines); both carry the same undecorated message text. The plain-text rule is about content, not layout, and the stdout/console rules above are separate.
 
@@ -26589,7 +26572,7 @@ fi
   overflow-wrap: break-word;
 
   /* Ensure monospace for readability */
-  font-family: monospace;
+  font-family: var(--font-mono);
 
   /* Optional: smaller font on mobile */
   font-size: 0.875rem;
@@ -26607,7 +26590,7 @@ fi
   overflow-x: auto;
   white-space: nowrap;
   -webkit-overflow-scrolling: touch;
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: 0.875rem;
 }
 
@@ -26742,7 +26725,7 @@ Automated layout tests (headless browser at the viewports above) assert: `scroll
 ```css
 /* Inline code styling */
 code {
-  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  font-family: var(--font-mono);
   font-size: 0.875em;
   padding: 0.125rem 0.375rem;
   background: var(--color-code-bg);
@@ -26787,7 +26770,7 @@ code {
   padding: 0.5rem 0.75rem;
   background: var(--color-code-bg);
   border-radius: 4px;
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: 0.875rem;
   /* Smooth scroll on iOS */
   -webkit-overflow-scrolling: touch;
@@ -27489,6 +27472,21 @@ No other stylesheet is written by hand: a project never adds a file per page. Th
 | **Focus** | One `:focus-visible` rule in `base` draws `--focus-ring`; a component never removes an outline without a replacement of at least the same contrast |
 
 **CSS lint rules (in addition to "CSS Architecture"):** no literal color, `font-size`, `margin`, `padding`, `gap` or `border-radius` value outside the `tokens` layer; logical properties only for the direction-dependent properties (margin, padding, inset, border, border radius, `text-align`, `float`, `clear`); sizing stays physical and is written ONE way, `width`, `height` and their `min-`/`max-` forms (right-to-left text does not change them, and the page shell's `min-height: 100dvh` is that form), never `inline-size` or `block-size` (`overflow-x` and `overflow-y` stay physical because `overflow-block` and `overflow-inline` are not yet baseline; `inset: 0` is written `inset-block: 0; inset-inline: 0`); no ID selector; no `!important` outside the print and reduced-motion blocks; no class that is not in the catalog, the primitives, the utilities, the feature components, the project components of IDEA.md `### UI components` or a page hook. The same check runs over the HTML templates: a class in markup is one of those, or a hook-only name ("Classes" rule) that is never the only class of a structural block.
+
+## CSS — Font Family Variables
+
+Use CSS custom properties for repeated or long strings. Never hardcode them inline.
+
+```css
+:root {
+  --font-mono: "JetBrains Mono", "Fira Code", "Cascadia Code", ui-monospace,
+    SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
+    monospace;
+  --font-sans: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, Oxygen, Ubuntu, Cantarell, "Helvetica Neue", Arial, sans-serif;
+  --font-serif: "Lora", Georgia, "Times New Roman", Times, serif;
+}
+```
 
 ## CSS Variable Reference
 
@@ -30963,7 +30961,7 @@ src/server/static/
      redefine them here with different names or values. */
 
   /* Typography */
-  --font-family: system-ui, -apple-system, sans-serif;
+  /* The font stacks are --font-sans, --font-mono and --font-serif ("CSS — Font Family Variables"); no other font token */
   --font-size-base: 1rem;
 
   /* Spacing: use the --space-* scale from the CSS Variable Reference; never define another scale here */
@@ -31707,7 +31705,7 @@ Full CSS rules (custom properties, theming, layout): see "CSS Rules" earlier in 
 - **NO color conflicts** - nothing should be invisible or unreadable in either theme
 - **Sufficient contrast ratio** - minimum WCAG AA compliance (4.5:1) in both themes
 - **Theme applies everywhere** - WebUI, admin panel, Swagger, GraphQL, etc.
-- **Theme switching MUST work seamlessly** without page reload
+- **Theme switching MUST work seamlessly**: without JavaScript the toggle's form POST sets the cookie and reloads the page; with JavaScript, `app.js` submits it in the background and switches the theme class in place with no reload
 - **All interactive elements MUST be clearly visible** in both themes
 - **Syntax highlighting MUST adapt** to theme (use appropriate colors for each theme)
 - **User preference persisted** in the `theme` cookie (server-readable; per-user DB preference for logged-in users) — NOT localStorage, so the server can render the correct theme class
@@ -32004,7 +32002,7 @@ web:
 | `header` | **Extends** | Inserted as the last child of `<header>` of every public page, after `.site-header-actions` (the built-in brand, navigation and actions). It replaces nothing, and it is the one operator-supplied exception to the "Header and Navigation Conformance" allowlist |
 | `about` | **Extends** | Appended after the built-in About content |
 | `privacy` | **Extends** | Appended after the built-in privacy sections (after "Your Rights" and the consent controls) and before the Contact section. The built-in sections are never replaced, because they must stay in step with `server.privacy.*` |
-| `footer` | **Extends** | The custom branding block above the Application Footer ("Footer Customization"), rendered ONLY when the entry has content; no entry, or a body that is empty or whitespace-only, renders no block. The built-in branding is the "Application branding" row INSIDE the Default Application Footer ("Made with" ❤️, the version), which is always shown and never repeated in this block |
+| `footer` | **Extends** | The custom branding block ("Footer Customization"), rendered ONLY when the entry has content, as the FIRST child of the one `<footer class="site-footer">`, before its built-in rows (never a separate element beside the footer, "Body and Page-Chrome Conformance"); no entry, or a body that is empty or whitespace-only, renders no block. The built-in branding is the "Application branding" row INSIDE the Default Application Footer ("Made with" ❤️, the version), which is always shown and never repeated in this block |
 | `terms` | **Overrides** | Replaces the built-in terms of service entirely. No entry: the built-in terms |
 
 ```yaml
@@ -32858,10 +32856,10 @@ server:
 
 **Note:** Analytics tracking → `server.tracking` (PART 12). Privacy/consent → `server.privacy` (PART 12).
 
-**The custom branding block above the Application Footer is `server.branding.content.footer`** ("Page Content"):
+**The custom branding block at the top of the footer (inside `<footer class="site-footer">`, above the built-in Application Footer rows) is `server.branding.content.footer`** ("Page Content"):
 
 - No entry, or a body that is empty or whitespace-only: no block is rendered; the Application Footer, with its built-in "Application branding" row, is all that shows
-- Custom HTML: rendered as the block, above the Application Footer (SANITIZED, no scripts); it adds to the footer and never replaces or repeats the built-in branding row
+- Custom HTML: rendered as the block, the first child of the one `<footer class="site-footer">`, above its built-in rows (SANITIZED, no scripts; never a sibling of the footer in `<body>`); it adds to the footer and never replaces or repeats the built-in branding row
 
 ### Custom HTML Validation
 
@@ -35265,11 +35263,9 @@ pub fn register_admin_routes(cfg: &Config) -> axum::Router<Arc<AppState>> {
 
 ```
 ╭───────────────────────────────────────────────────────────╮
-│  🚀 {PROJECT_NAME} · 📦 {project_version}                  │
+│  🚀 {app_name} · 📦 {project_version}                       │
 ├───────────────────────────────────────────────────────────┤
 │  🔧 Running in mode: {app_mode}                           │
-├───────────────────────────────────────────────────────────┤
-│  🌐 HTTP:  {proto}://{fqdn}:{port}                        │
 ├───────────────────────────────────────────────────────────┤
 │  📡 Listening on {proto}://{fqdn}:{port}                  │
 │  ✅ Server started on {startup_datetime}                  │
@@ -55967,7 +55963,13 @@ pub struct LocaleAssets;
     "error_no_completion_shell": "{shell} no tiene autocompletado programable",
     "requires_privileges": "{action} requiere privilegios elevados.",
     "escalate_prompt": "¿Escalar? [S/n]: ",
-    "running_in_mode_label": "Modo"
+    "running_in_mode_label": "Modo",
+    "banner_onion_label": "Tor",
+    "banner_i2p_label": "I2P",
+    "banner_smtp_label": "SMTP",
+    "banner_listening_label": "Escuchando en",
+    "banner_started_label": "Servidor iniciado el",
+    "banner_setup_url_label": "URL de configuración"
   },
 
   "agent": {
@@ -72726,13 +72728,15 @@ make docker
 
 ### Responsive Startup Banner (Server, Client, Agent)
 
-- [ ] Banner adapts to terminal width at runtime
-- [ ] ≥80 cols: Full banner with box drawing + icons + all info
-- [ ] 60-79 cols: Compact banner with icons, no box drawing
-- [ ] 40-59 cols: Minimal text, abbreviated, no icons
-- [ ] <40 cols: Single line only (app name + port)
-- [ ] Width detected via `terminal_size` crate, default 80 if detection fails
-- [ ] Banner never wider than terminal (no horizontal scroll)
+- [ ] Banner prints the seven lines of "Responsive Startup Banner" in that order, and nothing else (no logo, no ASCII art, no separate Debug line)
+- [ ] x-large (≥80 cols): the box with icons, sized to its widest line; the large layout when it does not fit
+- [ ] large (60-79 cols): the lines with icons, no box
+- [ ] medium (40-59 cols): the lines without icons, no box
+- [ ] small (<40 cols): one line, app name and the first full URL (never `:port`)
+- [ ] stdout not a TTY (`docker logs`, journald, a pipe or a file), a non-empty `NO_COLOR` or `TERM=dumb`: Plain, no box, no icons
+- [ ] Width read when the banner prints, kept current by the resize watcher (SIGWINCH on Unix, polling on Windows); the banner is never redrawn after it
+- [ ] Banner never wider than the terminal (no wrapped border, no horizontal scroll)
+- [ ] `Server started on` uses `%B %d, %Y at %H:%M:%S %Z`; the first-run line follows the banner in the same write
 
 ### NO_COLOR / --color Compliance (ALL Binaries)
 

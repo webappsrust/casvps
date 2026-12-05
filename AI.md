@@ -62455,7 +62455,7 @@ fn save_if_empty(
 | **Only save valid** | Never save invalid values to config |
 | **Never clear valid** | Don't overwrite existing valid config |
 
-**No server URL resolves:** The interactive CLI prompts for a URL and saves a validated answer only when `server.primary` is empty or invalid. Noninteractive use fails with setup instructions; it never prompts or derives a server URL from IDEA.md `official_site`.
+**No server URL resolves:** when no candidate of "Server Address Resolution" (the embedded `OfficialSite` included) passes the `/api/autodiscover` check, the interactive CLI opens the setup wizard and saves a checked answer only when `server.primary` is empty or invalid. Noninteractive use fails with setup instructions and never prompts.
 
 **Help behavior:** `--help` shows the embedded `OfficialSite` as the `--server` default when it is set (it is still checked with `/api/autodiscover` before use, "Server Address Resolution"), and no default when it is empty. Never derive a connection URL from `{project_name}`, the org, an FQDN guess or a git remote.
 

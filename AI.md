@@ -62474,7 +62474,7 @@ For public-site metadata, use a URL explicitly supplied by the user. `site.txt` 
 
 **Metadata rule:** `site.txt` and IDEA.md `official_site` have documentation/build metadata roles and may differ. Do not change either value merely to make them match, and never use either as a server connection URL.
 
-**Public project URL metadata:** If IDEA.md `official_site` is unset, ask whether to include the exact source-repository URL or public project homepage. It may be a repository URL; allow the user to leave it unset. Never invent a URL. This value does not configure the CLI server connection.
+**Public project URL metadata:** If IDEA.md `official_site` is unset, ask whether to include the exact source-repository URL or public project homepage. It may be a repository URL; allow the user to leave it unset. Never invent a URL. This value configures the CLI and agent connection only as the conditional, last candidate of "Server Address Resolution", used when its `/api/autodiscover` answers as this project.
 
 ## Standard Flags
 

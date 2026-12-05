@@ -10900,8 +10900,7 @@ src/
 │   │   ├── resize.rs                # SIGWINCH handling
 │   │   └── symbols.rs               # Unicode/ASCII symbols
 │   ├── banner/                      # Startup banner
-│   │   ├── banner.rs                # Responsive banner printing
-│   │   └── ascii.rs                 # ASCII art generation
+│   │   └── banner.rs                # The one startup-banner renderer for every binary ("Banner Package")
 │   └── version/                     # Version info
 │       └── version.rs               # Build info, version strings
 ├── server/                          # Server binary
@@ -11001,7 +11000,6 @@ fn calculate_mode(cols: u16, rows: u16) -> SizeMode {
 }
 
 impl SizeMode {
-    pub fn show_ascii_art(self) -> bool { self >= SizeMode::Standard }
     pub fn show_borders(self) -> bool   { self >= SizeMode::Compact }
     pub fn show_sidebar(self) -> bool   { self >= SizeMode::Wide }
     pub fn show_icons(self) -> bool     { self >= SizeMode::Minimal }
@@ -11035,27 +11033,118 @@ pub fn get_theme_palette(theme_mode: &str) -> &'static ThemePalette {
 
 ### Banner Package
 
+**One renderer for every binary's startup banner (server, CLI client and agent).** `src/common/banner` draws the layouts of "Responsive Startup Banner": small, medium, large and x-large by console width; Plain when stdout is not a TTY (`docker logs`, journald, a service manager, a pipe or a file), under a non-empty `NO_COLOR`, under `TERM=dumb`, or with `output.emoji: false`; the box only at x-large and only when it fits. It never draws ASCII art or a logo, writes the whole banner with ONE write while holding the console lock, and reads the width when it prints (the resize watcher keeps it current: SIGWINCH on Unix, polling on Windows). A binary supplies only its lines; it never prints a banner of its own. `{binary_name}` is the ACTUAL executable name (a renamed binary shows its new name).
+
+| Binary | Lines, in order (`/` separates the groups the box divides) | Small layout |
+|--------|---------------------------------------------------------------|--------------|
+| Server (`{project_name}`) | "Responsive Startup Banner" lines 1-7, then the first-run line | `{app_name} {first URL}` |
+| CLI client (`{project_name}-cli`) | 🚀 `{binary_name} · 📦 {project_version}` / 📡 `Server: {server_url}` and, only where the project has accounts and one is signed in, 👤 `Signed in as: {username}`. Printed only when the TUI or GUI starts; a one-shot command prints no banner, only its result. The TUI header shows these same lines and never ASCII art | `{binary_name} {server_url}` |
+| Agent (`{project_name}-agent`, only where PART 33 enables it) | 🚀 `{binary_name} · 📦 {project_version}` / 🔒 or 🔧 `Running in mode: {app_mode}` / 📡 `Server: {server_url}`, 🏷️ `Hostname: {hostname}`, 🏷️ `Tags: {tags}` (only when tags are set) / ✅ `Connected to server` or ⏳ `Waiting for server (retrying)` (the state when the banner prints; the banner never waits for the connection), ✅ `Agent started on {startup_datetime}` | `{binary_name} {hostname} → {server_url}` |
+
 ```rust
 // src/common/banner/banner.rs
 
-use crate::common::terminal::{get_terminal_size, SizeMode};
+use std::io::{IsTerminal, Write};
+use terminal_size::{terminal_size, Width};
+use unicode_width::UnicodeWidthStr;
 
-pub struct BannerConfig {
-    pub app_name: String,
-    pub version: String,
-    pub app_mode: String,
-    pub debug: bool,
-    pub urls: Vec<String>,
+/// One banner line. `plain` is printed in the Plain, small and medium layouts; `fancy` (or `icon` + " " + `plain`
+/// when `fancy` is empty) in the large and x-large layouts.
+#[derive(Default)]
+pub struct Line {
+    pub icon: &'static str,
+    pub plain: String,
+    pub fancy: String,
 }
 
-pub fn print_startup_banner(cfg: &BannerConfig) {
-    let size = get_terminal_size();
-    match size.mode {
-        m if m >= SizeMode::Standard => print_banner_full(cfg, &size),
-        m if m >= SizeMode::Compact  => print_banner_compact(cfg),
-        m if m >= SizeMode::Minimal  => print_banner_minimal(cfg),
-        _                            => print_banner_micro(cfg),
+impl Line {
+    pub fn new(icon: &'static str, plain: String) -> Self {
+        Line { icon, plain, fancy: String::new() }
     }
+
+    fn decorated(&self) -> String {
+        if !self.fancy.is_empty() {
+            self.fancy.clone()
+        } else if !self.icon.is_empty() {
+            format!("{} {}", self.icon, self.plain)
+        } else {
+            self.plain.clone()
+        }
+    }
+}
+
+/// The startup banner of ANY binary: `groups` in order (the box draws a divider between groups), `micro` for the
+/// small layout, `after` for the lines printed after the banner in EVERY layout, never boxed.
+pub struct Banner {
+    pub groups: Vec<Vec<Line>>,
+    pub micro: String,
+    pub after: Vec<String>,
+}
+
+/// Builds the whole banner as ONE string in the layout the console width selects.
+pub fn render(b: &Banner) -> String {
+    let width = terminal_size().map(|(Width(w), _)| w as usize);
+    let plain_out = !std::io::stdout().is_terminal() || !output::emoji_enabled();
+    let mut out = String::new();
+    let lines = |fancy: bool, out: &mut String| {
+        for line in b.groups.iter().flatten() {
+            out.push_str(&if fancy { line.decorated() } else { line.plain.clone() });
+            out.push('\n');
+        }
+    };
+    match width {
+        // Plain
+        None => lines(false, &mut out),
+        Some(_) if plain_out => lines(false, &mut out),
+        // small
+        Some(w) if w < 40 => {
+            out.push_str(&b.micro);
+            out.push('\n');
+        }
+        // medium
+        Some(w) if w < 60 => lines(false, &mut out),
+        // large
+        Some(w) if w < 80 => lines(true, &mut out),
+        // x-large: the box when it fits, otherwise the large layout
+        Some(w) => match render_box(&b.groups, w) {
+            Some(boxed) => out.push_str(&boxed),
+            None => lines(true, &mut out),
+        },
+    }
+    for line in &b.after {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+/// Draws the rounded box sized to its widest line (display width: an emoji counts as two columns);
+/// None when it does not fit, so its border never wraps.
+fn render_box(groups: &[Vec<Line>], width: usize) -> Option<String> {
+    let inner = groups.iter().flatten().map(|l| l.decorated().width()).max().unwrap_or(0);
+    if inner + 6 > width {
+        return None;
+    }
+    let bar = "─".repeat(inner + 4);
+    let mut out = format!("╭{bar}╮\n");
+    for (i, group) in groups.iter().enumerate() {
+        if i > 0 {
+            out.push_str(&format!("├{bar}┤\n"));
+        }
+        for line in group {
+            let f = line.decorated();
+            out.push_str(&format!("│  {}{}  │\n", f, " ".repeat(inner - f.width())));
+        }
+    }
+    out.push_str(&format!("╰{bar}╯\n"));
+    Some(out)
+}
+
+/// Writes the banner with ONE write while holding the stdout lock the logger's console writer uses.
+pub fn print(b: &Banner) {
+    let text = render(b);
+    let mut stdout = std::io::stdout().lock();
+    let _ = stdout.write_all(text.as_bytes());
 }
 ```
 
@@ -25353,24 +25442,25 @@ After the banner, in the same single write: on first run, ONE line `Setup URL: {
 
 | Condition | Layout |
 |-----------|--------|
-| stdout is not a TTY (`docker logs`, a container log driver, journald or another service manager, a pipe, a file), a non-empty `NO_COLOR`, `TERM=dumb`, or `output.emoji: false` | **Plain:** the lines, no icons, no box, no ANSI |
+| stdout is not a TTY (`docker logs`, a container log driver, journald or another service manager, a pipe, a file), a non-empty `NO_COLOR`, `TERM=dumb`, or `output.emoji: false` | **Plain:** the lines, no icons, no box. ANSI color follows `ColorEnabled()` like every other output: never off a TTY and never under a non-empty `NO_COLOR`, and under `TERM=dumb` only with `--color=on` on a TTY, which colors the same Plain lines and never adds icons or the box |
 | **small**: under 40 columns | One line: `{app_name} {first URL}` |
 | **medium**: 40-59 columns | The lines, no icons, no box |
 | **large**: 60-79 columns | The lines with icons, no box |
 | **x-large**: 80 columns or more | **Boxed:** the "Banner Examples": icons, a rounded box sized to its widest line, a divider between the groups (line 1 / line 2 / lines 3-5 / lines 6-7); when the box does not fit (a long URL), the large layout |
 
-The box is drawn only when it fits, so a border never wraps; a long URL in the other layouts wraps instead of being cut. **Resize (SIGWINCH):** the width is read at the moment the banner prints, the value the resize watcher keeps current ("Resize Handling": `SIGWINCH` on Unix, polling on Windows), so a resize before the banner takes effect; the banner is printed once and is never redrawn after a later resize. Icons: 🚀 and 📦 on line 1, 🔒 (production) or 🔧 (development) on line 2, 🧅 Tor, 🔗 I2P, 📧 SMTP, 📡 Listening on, ✅ Server started on. `--color` changes ANSI color only, never the layout.
+The box is drawn only when it fits, so a border never wraps; a long URL in the other layouts wraps instead of being cut. **Resize (SIGWINCH):** the width is read at the moment the banner prints, the value the resize watcher keeps current ("Resize Handling": `SIGWINCH` on Unix, polling on Windows), so a resize before the banner takes effect; the banner is printed once and is never redrawn after a later resize.
+
+**Every binary uses this contract.** The CLI client and the agent (where enabled) print their startup banners through the same renderer ("Banner Package"): the same four widths, the same Plain rule, the same box, the same single write and the same resize handling; only their lines differ, as listed there. No binary prints ASCII art or a logo anywhere: not in a banner, a TUI header, `--version` or `--help`. Icons: 🚀 and 📦 on line 1, 🔒 (production) or 🔧 (development) on line 2, 🧅 Tor, 🔗 I2P, 📧 SMTP, 📡 Listening on, ✅ Server started on. `--color` changes ANSI color only, never the layout.
 
 ```rust
 // src/server/banner.rs
 
-use std::io::{IsTerminal, Write};
-use terminal_size::{terminal_size, Width};
-use unicode_width::UnicodeWidthStr;
+use crate::common::banner::{self as common, Banner, Line};
 
 // ServerBannerInfo is everything the server banner shows; the startup flow fills it from the resolved placeholders
 // ("Banner Placeholders (Must Be Defined)") and nothing else is read by the banner.
 pub struct ServerBannerInfo {
+    // the ACTUAL executable name, or app_name when the project sets one
     pub app_name: String,
     pub version: String,
     // get_app_mode_string(): "production" or "development", plus " [debugging]" when debugging is on
@@ -25387,114 +25477,52 @@ pub struct ServerBannerInfo {
     pub setup_url: String,
 }
 
-// One line of the table above: plain for the Plain layout, fancy (with its icon) for the others
-struct BannerLine {
-    plain: String,
-    fancy: String,
-}
-
-fn icon_line(icon: &str, text: String) -> BannerLine {
-    BannerLine { fancy: format!("{icon} {text}"), plain: text }
-}
-
-// The lines in table order, grouped for the box dividers; an optional line that is empty is left out
-fn banner_groups(info: &ServerBannerInfo) -> Vec<Vec<BannerLine>> {
+/// Maps the info onto the shared banner ("Banner Package"): lines 1-7 of the table above in their groups.
+fn server_banner(info: &ServerBannerInfo) -> Banner {
     let mode_icon = if info.app_mode.starts_with("development") { "🔧" } else { "🔒" };
-    let mut groups = vec![
-        vec![BannerLine {
-            plain: format!("{} · {}", info.app_name, info.version),
-            fancy: format!("🚀 {} · 📦 {}", info.app_name, info.version),
-        }],
-        vec![icon_line(mode_icon, format!("{}: {}", i18n::t("cli.running_in_mode_label"), info.app_mode))],
-    ];
-    let overlays: Vec<BannerLine> = [
+    let mut b = Banner {
+        groups: vec![
+            vec![Line {
+                plain: format!("{} · {}", info.app_name, info.version),
+                fancy: format!("🚀 {} · 📦 {}", info.app_name, info.version),
+                ..Default::default()
+            }],
+            vec![Line::new(mode_icon, format!("{}: {}", i18n::t("cli.running_in_mode_label"), info.app_mode))],
+        ],
+        micro: match info.urls.first() {
+            Some(url) => format!("{} {}", info.app_name, url),
+            None => info.app_name.clone(),
+        },
+        after: Vec::new(),
+    };
+    let overlays: Vec<Line> = [
         ("🧅", "cli.banner_onion_label", &info.onion_url),
         ("🔗", "cli.banner_i2p_label", &info.i2p_url),
         ("📧", "cli.banner_smtp_label", &info.smtp_address),
     ]
     .into_iter()
     .filter(|(_, _, value)| !value.is_empty())
-    .map(|(icon, key, value)| icon_line(icon, format!("{}: {}", i18n::t(key), value)))
+    .map(|(icon, key, value)| Line::new(icon, format!("{}: {}", i18n::t(key), value)))
     .collect();
     if !overlays.is_empty() {
-        groups.push(overlays);
+        b.groups.push(overlays);
     }
-    let mut tail: Vec<BannerLine> = info
+    let mut tail: Vec<Line> = info
         .urls
         .iter()
-        .map(|url| icon_line("📡", format!("{} {}", i18n::t("cli.banner_listening_label"), url)))
+        .map(|url| Line::new("📡", format!("{} {}", i18n::t("cli.banner_listening_label"), url)))
         .collect();
-    tail.push(icon_line("✅", format!("{} {}", i18n::t("cli.banner_started_label"), info.startup_datetime)));
-    groups.push(tail);
-    groups
-}
-
-/// Builds the banner and the line after it as ONE string, in the layout the table above selects.
-pub fn render_server_startup_banner(info: &ServerBannerInfo) -> String {
-    let groups = banner_groups(info);
-    let width = terminal_size().map(|(Width(w), _)| w as usize);
-    let mut out = String::new();
-    match width {
-        Some(_) if !std::io::stdout().is_terminal() || !output::emoji_enabled() => plain(&groups, &mut out),
-        None => plain(&groups, &mut out),
-        // small
-        Some(w) if w < 40 => match info.urls.first() {
-            Some(url) => out.push_str(&format!("{} {}\n", info.app_name, url)),
-            None => out.push_str(&format!("{}\n", info.app_name)),
-        },
-        // medium: the lines without icons
-        Some(w) if w < 60 => plain(&groups, &mut out),
-        // x-large draws the box when it fits; large (and an x-large box that does not fit) prints the lines with icons
-        Some(w) => match if w >= 80 { render_box(&groups, w) } else { None } {
-            Some(boxed) => out.push_str(&boxed),
-            None => {
-                for line in groups.iter().flatten() {
-                    out.push_str(&line.fancy);
-                    out.push('\n');
-                }
-            }
-        },
-    }
+    tail.push(Line::new("✅", format!("{} {}", i18n::t("cli.banner_started_label"), info.startup_datetime)));
+    b.groups.push(tail);
     if !info.setup_url.is_empty() {
-        out.push_str(&format!("{}: {}\n", i18n::t("cli.banner_setup_url_label"), info.setup_url));
+        b.after.push(format!("{}: {}", i18n::t("cli.banner_setup_url_label"), info.setup_url));
     }
-    out
+    b
 }
 
-fn plain(groups: &[Vec<BannerLine>], out: &mut String) {
-    for line in groups.iter().flatten() {
-        out.push_str(&line.plain);
-        out.push('\n');
-    }
-}
-
-/// Draws the rounded box sized to its widest line (display width: emoji count as two columns);
-/// None when the box does not fit the terminal, so its border never wraps.
-fn render_box(groups: &[Vec<BannerLine>], width: usize) -> Option<String> {
-    let inner = groups.iter().flatten().map(|l| l.fancy.width()).max().unwrap_or(0);
-    if inner + 6 > width {
-        return None;
-    }
-    let bar = "─".repeat(inner + 4);
-    let mut out = format!("╭{bar}╮\n");
-    for (i, group) in groups.iter().enumerate() {
-        if i > 0 {
-            out.push_str(&format!("├{bar}┤\n"));
-        }
-        for line in group {
-            out.push_str(&format!("│  {}{}  │\n", line.fancy, " ".repeat(inner - line.fancy.width())));
-        }
-    }
-    out.push_str(&format!("╰{bar}╯\n"));
-    Some(out)
-}
-
-/// Writes the whole banner with ONE write while holding the stdout lock the logger's console writer uses,
-/// so no log line from another task lands inside it ("The banner is one write").
+/// Prints the server banner through the shared renderer: one write, the layout by console width.
 pub fn print_server_startup_banner(info: &ServerBannerInfo) {
-    let banner = render_server_startup_banner(info);
-    let mut stdout = std::io::stdout().lock();
-    let _ = stdout.write_all(banner.as_bytes());
+    common::print(&server_banner(info));
 }
 ```
 
@@ -60781,7 +60809,7 @@ if env.is_auto_detect_display_mode_gui() {
 
 | Environment | Banner Type |
 |-------------|-------------|
-| **Terminal** | Console banner (ASCII art, URLs, status) |
+| **Terminal** | Console banner (the startup lines and URLs; never ASCII art) |
 | **DE (has display)** | Console banner (the server binary has no GUI mode, window or tray, PART 7; a desktop session changes nothing) |
 | **Remote (SSH/Mosh)** | Console banner |
 | **Container** | Log output only |
@@ -63429,11 +63457,11 @@ pub fn handle_event(app: &mut App, event: Event) {
 
 | Breakpoint | Columns | Rows | SizeMode Constant | Behavior |
 |------------|---------|------|-------------------|----------|
-| **Massive** | ≥400 | ≥80 | `SizeMode::Massive` | All features, full ASCII art, multiple sidebars |
-| **Ultrawide** | 200-399 | 60-79 | `SizeMode::Ultrawide` | All features, full ASCII art, sidebars |
-| **Wide** | 120-199 | 40-59 | `SizeMode::Wide` | All features, ASCII art, sidebar |
+| **Massive** | ≥400 | ≥80 | `SizeMode::Massive` | All features, multiple sidebars |
+| **Ultrawide** | 200-399 | 60-79 | `SizeMode::Ultrawide` | All features, sidebars |
+| **Wide** | 120-199 | 40-59 | `SizeMode::Wide` | All features, sidebar |
 | **Standard** | 80-119 | 24-39 | `SizeMode::Standard` | Standard layout, simplified art |
-| **Compact** | 60-79 | 16-23 | `SizeMode::Compact` | No ASCII art, abbreviated headers |
+| **Compact** | 60-79 | 16-23 | `SizeMode::Compact` | Abbreviated headers |
 | **Minimal** | 40-59 | 10-15 | `SizeMode::Minimal` | Single column, no borders, text only |
 | **Micro** | <40 | <10 | `SizeMode::Micro` | Critical info only, scrollable |
 
@@ -64030,52 +64058,41 @@ Answer these questions for your specific project:
 
 ### Agent Startup Banner
 
+**The agent prints its banner through the shared renderer ("Banner Package"), with the agent lines listed there: the same four widths, Plain under a service manager or `docker logs`, no ASCII art.** Examples (`{binary_name}` is the actual executable name):
+
+**x-large (80 columns or more), connected:**
 ```
-┌────────────────────────────────────────┐
-│  ███╗   ███╗ ██████╗ ███╗   ██╗        │
-│  ████╗ ████║██╔═══██╗████╗  ██║        │
-│  ██╔████╔██║██║   ██║██╔██╗ ██║        │
-│  ██║╚██╔╝██║██║   ██║██║╚██╗██║        │
-│  ██║ ╚═╝ ██║╚██████╔╝██║ ╚████║        │
-│  ╚═╝     ╚═╝ ╚═════╝ ╚═╝  ╚═══╝        │
-│                                  AGENT │
-└────────────────────────────────────────┘
-
-🤖 monitor-agent v1.0.0
-🔒 Running in mode: production
-
-📡 Server: https://monitor.example.com
-🏷️  Hostname: web-server-01
-🏷️  Tags: production, web-tier
-
-✅ Connected to server
+╭──────────────────────────────────────────────────────────╮
+│  🚀 monitor-agent · 📦 1.0.0                             │
+├──────────────────────────────────────────────────────────┤
+│  🔒 Running in mode: production                          │
+├──────────────────────────────────────────────────────────┤
+│  📡 Server: https://monitor.example.com                  │
+│  🏷️ Hostname: web-server-01                              │
+│  🏷️ Tags: production, web-tier                           │
+├──────────────────────────────────────────────────────────┤
+│  ✅ Connected to server                                  │
+│  ✅ Agent started on December 04, 2026 at 18:19:15 EST   │
+╰──────────────────────────────────────────────────────────╯
 ```
 
-**Compact banner (60-79 cols):**
+**Plain (stdout not a TTY: systemd, launchd, a Windows service, `docker logs`), server not reachable yet:**
 ```
-🤖 monitor-agent v1.0.0
-🔒 Mode: production
-📡 https://monitor.example.com
-🏷️  web-server-01
-✅ Connected
-```
-
-**Minimal banner (<60 cols):**
-```
-monitor-agent 1.0.0
-web-server-01 → monitor.example.com
-Connected
-```
-
-**Plain banner (NO_COLOR / TERM=dumb):**
-```
-monitor-agent v1.0.0
-Mode: production
+monitor-agent · 1.0.0
+Running in mode: production
 Server: https://monitor.example.com
 Hostname: web-server-01
 Tags: production, web-tier
-[OK] Connected to server
+Waiting for server (retrying)
+Agent started on December 04, 2026 at 18:19:15 EST
 ```
+
+**small (under 40 columns):**
+```
+monitor-agent web-server-01 → monitor.example.com
+```
+
+The connection line is the state when the banner prints; a later connection or disconnection is a log line, never a second banner.
 
 ### Agent Flags
 
@@ -72742,7 +72759,7 @@ make docker
 
 ### Responsive Startup Banner (Server, Client, Agent)
 
-- [ ] Banner prints the seven lines of "Responsive Startup Banner" in that order, and nothing else (no logo, no ASCII art, no separate Debug line)
+- [ ] Every binary prints its banner through the one renderer ("Banner Package"): the server the seven lines of "Responsive Startup Banner", the client and agent their lines from "Banner Package", in that order and nothing else (no logo, no ASCII art anywhere, no separate Debug line)
 - [ ] x-large (≥80 cols): the box with icons, sized to its widest line; the large layout when it does not fit
 - [ ] large (60-79 cols): the lines with icons, no box
 - [ ] medium (40-59 cols): the lines without icons, no box

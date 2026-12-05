@@ -44625,7 +44625,7 @@ pub const OFFICIAL_SITE: &str = env!("OFFICIAL_SITE");
 
 **Build date format:** ISO 8601 / RFC 3339 UTC (`date -u -d @$BUILD_EPOCH +"%Y-%m-%dT%H:%M:%SZ"` in build systems, `version::build_date()` in-app) — derived from `BUILD_EPOCH`, never captured independently; never build-system local time.
 
-**OfficialSite usage:** public-site metadata, and the DEFAULT server of the CLI client and the agent. Their server is resolved in the order of "Server Address Resolution" (`--server`, the server environment variable, `DOMAIN` with `PORT`, the config's `server.primary`, the discovered cluster nodes, then the embedded `OfficialSite`); every candidate must pass the `/api/autodiscover` check, and when none does an interactive CLI opens the setup wizard while noninteractive use and the agent stop with ONE error naming `--server`. A server found in step 4 is used, never written to `cli.yml` by itself (the setup wizard may offer to save it). `--help` shows it as the default when it is set.
+**OfficialSite usage:** public-site metadata, and the DEFAULT server of the CLI client and the agent. Their server is resolved in the order of "Server Address Resolution" (`--server`, the server environment variable, `DOMAIN` with `PORT`, the config's `server.primary`, the discovered cluster nodes, then the embedded `OfficialSite`); every candidate must pass the `/api/autodiscover` check, and when none does an interactive CLI opens the setup wizard while noninteractive use and the agent stop with ONE error naming `--server`. A server found through the embedded `OfficialSite` is used, never written to `cli.yml` by itself (the setup wizard may offer to save it). `--help` shows it as the default when it is set.
 
 ## Cargo Cache Volumes
 

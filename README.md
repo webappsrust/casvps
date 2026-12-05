@@ -1,121 +1,87 @@
-# CasVPS - Complete Application Server for Virtualization
+# CasVPS
 
-A comprehensive virtualization platform that runs on everything from Raspberry Pi 4 to enterprise datacenters.
+CasVPS is a Linux virtualization management server for homelabs and larger
+server environments. It provides a browser interface and API for managing
+virtual machines, containers, storage, networks, hosts, and operational health.
 
-## Features
-
-- **Single Static Binary**: ~800MB-1GB Rust binary with all functionality embedded
-- **Universal Platform Support**: Runs on Raspberry Pi 4/5, homelab servers, and enterprise hardware
-- **Complete Virtualization**: QEMU/KVM VMs, Incus containers, Docker CE support
-- **Built-in Clustering**: Raft consensus for high availability
-- **Per-User SDN**: Isolated networks for each user
-- **Always-On Security**: GeoIP, fail2ban, Suricata, ClamAV enabled by default
-- **Smart Resource Management**: Automatic optimization based on available hardware
-- **Database-Only Configuration**: All settings in SQLite, no config files
-- **Web Interface**: Modern web UI on port 8006
-
-## Quick Start
-
-```bash
-# Download latest release
-wget https://github.com/casapps/casvps/releases/latest/download/casvps-linux-amd64
-chmod +x casvps-linux-amd64
-sudo mv casvps-linux-amd64 /usr/local/bin/casvps
-
-# Start CasVPS
-sudo casvps start
-
-# Access web interface
-# https://your-server:8006
-```
-
-## System Requirements
-
-### Minimum (Raspberry Pi 4)
-- 2GB RAM
-- 20GB storage
-- 4 CPU cores
-
-### Recommended (Homelab)
-- 32GB RAM
-- 500GB SSD
-- 8+ CPU cores
-- Virtualization extensions (VT-x/AMD-V)
-
-### Enterprise
-- 128GB+ RAM
-- Multi-TB storage
-- 32+ CPU cores
-- All virtualization features
-
-## Development
-
-### Using Docker
-
-```bash
-# Build the project
-docker-compose run --rm dev cargo build
-
-# Run tests
-docker-compose run --rm dev cargo test
-
-# Start development environment
-docker-compose up dev
-
-# Start test instance
-docker-compose up test
-```
-
-### Manual Build
-
-```bash
-# Install Rust
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-
-# Build release binary
-cargo build --release --target x86_64-unknown-linux-musl
-
-# Binary will be at target/x86_64-unknown-linux-musl/release/casvps
-```
-
-## Documentation
-
-Full documentation available at `/support` when CasVPS is running.
-
-## License
-
-MIT License - See [LICENSE.md](LICENSE.md) for details.
-
-## Support
-
-- GitHub Issues: https://github.com/casapps/casvps/issues
-- Documentation: Access via web interface at `/support`
-
-## Project Structure
-
-```
-casvps/
-├── src/                  # Rust source code
-│   ├── main.rs          # CLI entry point
-│   ├── core/            # Core system logic
-│   ├── database/        # SQLite database layer
-│   ├── services/        # Service management
-│   ├── network/         # Network management
-│   ├── virtualization/  # VM/container management
-│   └── web/             # Web interface
-├── Cargo.toml           # Rust dependencies
-├── Dockerfile           # Docker build environment
-├── docker-compose.yml   # Development environment
-├── LICENSE.md           # MIT license
-└── README.md            # This file
-```
-
-## Contributing
-
-Contributions are welcome! Please submit pull requests to the main repository.
+[![License](https://img.shields.io/github/license/webappsrust/casvps)](LICENSE.md)
+[![Docs](https://readthedocs.org/projects/webappsrust-casvps/badge/?version=latest)](https://webappsrust-casvps.readthedocs.io)
 
 ---
 
-**CasVPS** - Enterprise virtualization for everyone, from Pi to datacenter.
+## Install
 
-Copyright (c) 2025 CasjaysDev Apps
+CasVPS server hosts are supported on Linux x86_64 and aarch64 with QEMU/KVM
+and libvirt available. Download a matching server binary from
+[GitHub Releases](https://github.com/webappsrust/casvps/releases/latest).
+
+| Host architecture | Release asset |
+|-------------------|---------------|
+| x86_64 | `casvps-linux-amd64` |
+| aarch64 | `casvps-linux-arm64` |
+
+```bash
+curl -q -LSsf https://github.com/webappsrust/casvps/releases/latest/download/casvps-linux-amd64 \
+  -o /usr/local/bin/casvps
+chmod +x /usr/local/bin/casvps
+```
+
+Use the `casvps-linux-arm64` asset on aarch64. The host must have hardware
+virtualization enabled and access to `/dev/kvm`.
+
+## Docker
+
+The production image requires a Linux host with `/dev/kvm` access:
+
+```bash
+docker compose -f docker/docker-compose.yml up -d
+```
+
+The Compose file publishes the server on `172.17.0.1:8006` and mounts runtime
+configuration and data under `volumes/`. Review the host networking and
+virtualization requirements before exposing the management interface.
+
+## Server
+
+The management UI is served at `/`. Health is available at `/server/healthz`,
+and the API root is `/api/v1`. API documentation is served at
+`/server/docs/swagger`. The server listens on port 8006 in the current native
+configuration; Docker maps host port 8006 to the container service port.
+
+## Configuration
+
+Runtime configuration and data are generated by the server. Docker deployments
+store them in the mounted `volumes/config` and `volumes/data` directories.
+Never commit runtime configuration or credentials.
+
+## API
+
+The versioned CasVPS API is rooted at `/api/{api_version}`. Project resources
+include virtual machines, containers, networks, storage, monitoring, and server
+administration. Proxmox-compatible endpoints are rooted at `/api2/json`.
+See the [API guide](https://webappsrust-casvps.readthedocs.io/en/latest/api/)
+for the documented route inventory.
+
+## Development
+
+Development builds and tests run in the maintained Rust Docker toolchain. Use
+the Makefile targets after Docker is available:
+
+```bash
+make build
+make test
+```
+
+The project uses `casjaysdev/rust:latest` and keeps Cargo caches in the
+project-scoped temporary directory described in AI.md.
+
+## Disclaimer
+
+CasVPS is provided "as is" without warranty of any kind. Evaluate the software
+and its security controls before using it to manage production workloads.
+Virtualization management can affect host availability and guest data; maintain
+independent backups and restrict access to trusted administrators.
+
+## License
+
+MIT License — see [LICENSE.md](LICENSE.md).

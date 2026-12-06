@@ -42,7 +42,7 @@ The CasVPS server runs on Linux virtualization hosts only. Windows and macOS are
 
 #### Network protocol behavior
 
-Network services support guest networking and PXE provisioning. DNS uses Hickory for query processing over UDP/TCP 53, EDNS (RFC 6891), and DNS over TLS (RFC 7858) on TCP 853. Recursive lookups validate DNSSEC (RFCs 4033–4035); local authoritative zones are signed with an Ed25519 key stored in encrypted server secrets. RFC 2136 UPDATE requires a configured TSIG key explicitly granted to that zone; unsigned and ungranted updates are denied. The current server accepts Hickory-supported HMAC-SHA256, HMAC-SHA384, and HMAC-SHA512 keys. The DoT certificate and private key come from server TLS configuration.
+Network services support guest networking and PXE provisioning. DNS uses Hickory for query processing over UDP/TCP 53, EDNS (RFC 6891), and DNS over TLS (RFC 7858) on TCP 853. Recursive lookups validate DNSSEC (RFCs 4033–4035); configured local zones are signed with an Ed25519 key stored in encrypted server secrets. RFC 2136 UPDATE requires a configured TSIG key explicitly granted to that zone; unsigned and ungranted updates are denied. Update keys use HMAC-SHA256, HMAC-SHA384, or HMAC-SHA512. The zone list is `network.dns.zones`, the encrypted signing secret is `network.dns.dnssec.signing_private_key`, and update grants are in `network.dns.update_keys`. The DoT certificate and private key come from server TLS configuration.
 
 DHCPv4 handles the client lease exchange and INFORM, RELEASE, DECLINE, relay forwarding through `giaddr`, client identifiers, option overload, option-request selection, RFC 3396 concatenation for opaque options, and RFC 3046 relay-agent option echo. Relays that send option 82 must be listed in `network.dhcp.trusted_relays`; untrusted relays are ignored. Additional server options are configured as `network.dhcp.options`, a map from numeric option codes to byte arrays, and are returned only when requested by option 55. Lease state is persisted in server configuration. DHCP uses UDP 67 on the server and UDP 68 for clients; Docker port publication does not carry layer-2 broadcasts, so directly connected clients require a layer-2-capable deployment and routed clients require a DHCP relay.
 
@@ -68,6 +68,41 @@ Compose production and development files publish DNS UDP/TCP 53, DoT TCP 853, DH
 | /server/{admin_path}/compliance | Compliance | Review and configure supported compliance profiles. | Profile state, settings, and assessment results. |
 | /server/{admin_path}/audit-logs | Audit history | Search administrative and workload audit events. | Actor, action, target, outcome, and time. |
 | /server/{admin_path}/security/events | Security events | Review detected security events. | Event type, affected host or workload, severity, and time. |
+
+### Page routes
+
+Every mutation below is a plain `application/x-www-form-urlencoded` HTML form protected by the frontend CSRF token. Successful actions return `303` to the owning page. The paired API route is a separate JSON endpoint and does not handle browser form submissions.
+
+| Method | Path | Page/action | Fields | Paired API route |
+|--------|------|-------------|--------|------------------|
+| POST | `/vms` | Create a virtual machine | `name`, `memory`, `cpus`, `disk_size`, `os_type` | `POST /api/{api_version}/vms` |
+| POST | `/vms/update` | Update a virtual machine | `vm_id`, `name`, `memory`, `cpus` | `PUT /api/{api_version}/vms/{vm_id}` |
+| POST | `/vms/delete` | Delete a virtual machine | `vm_id`, `confirm` (the VM name, typed) | `DELETE /api/{api_version}/vms/{vm_id}` |
+| POST | `/vm-operations` | Start, stop, or restart a virtual machine | `vm_id`, `action` (`start`, `stop`, or `restart`) | `POST /api/{api_version}/vm-operations` |
+| POST | `/vms/snapshots` | Create a VM snapshot | `vm_id`, `name` | `POST /api/{api_version}/vms/{vm_id}/snapshots` |
+| POST | `/vms/migrations` | Migrate a virtual machine | `vm_id`, `destination_host`, `destination_port` | `POST /api/{api_version}/vms/{vm_id}/migrations` |
+| POST | `/containers` | Create a container | `name`, `image`, `memory_mb`, `cpus` | `POST /api/{api_version}/containers` |
+| POST | `/containers/update` | Update a container | `container_id`, `name`, `memory_mb`, `cpus` | `PUT /api/{api_version}/containers/{container_id}` |
+| POST | `/containers/delete` | Delete a container | `container_id`, `confirm` (the container name, typed) | `DELETE /api/{api_version}/containers/{container_id}` |
+| POST | `/container-operations` | Start, stop, or restart a container | `container_id`, `action` (`start`, `stop`, or `restart`) | `POST /api/{api_version}/container-operations` |
+| POST | `/server/{admin_path}/networks` | Create a virtual network | `name`, `network_cidr`, `network_type`, `vlan_id` | `POST /api/{api_version}/networks` |
+| POST | `/server/{admin_path}/networks/{network_id}` | Update a virtual network | `name`, `network_cidr`, `network_type`, `vlan_id` | `PUT /api/{api_version}/networks/{network_id}` |
+| POST | `/server/{admin_path}/networks/{network_id}/delete` | Delete a virtual network | `confirm` (the network name, typed) | `DELETE /api/{api_version}/networks/{network_id}` |
+| POST | `/storage/pools` | Create a storage pool | `name`, `pool_type` (`directory`) | `POST /api/{api_version}/storage/pools` |
+| POST | `/storage/pools/delete` | Delete a storage pool | `pool_id`, `confirm` (the pool name, typed) | `DELETE /api/{api_version}/storage/pools/{pool_id}` |
+| POST | `/storage/volumes` | Create a storage volume | `pool_id`, `name`, `size_bytes`, optional `user_id` for administrators | `POST /api/{api_version}/storage/volumes` |
+| POST | `/storage/volumes/delete` | Delete a storage volume | `volume_id`, `confirm` (the volume name, typed) | `DELETE /api/{api_version}/storage/volumes/{volume_id}` |
+| POST | `/storage/backups` | Create a VM backup | `source_type` (`vm`), `source_id`, optional `password` | `POST /api/{api_version}/storage/backups` |
+| POST | `/server/{admin_path}/monitoring/alerts` | Create a monitoring alert | `name`, `metric`, `operator`, `threshold`, `severity`, optional `enabled` | `POST /api/{api_version}/monitoring/alerts` |
+| POST | `/server/{admin_path}/users` | Create a resource-user account | `username`, `email`, `role` | `POST /api/{api_version}/server/{admin_path}/users` |
+| POST | `/server/{admin_path}/tokens` | Create an API token | `name`, `scope`, optional `expires_at` | `POST /api/{api_version}/server/{admin_path}/tokens` |
+| POST | `/server/{admin_path}/tokens/{token_id}/revoke` | Revoke an API token | `confirm` (the token name, typed) | `DELETE /api/{api_version}/server/{admin_path}/tokens/{token_id}` |
+| POST | `/server/{admin_path}/certificates` | Request or register a certificate | `domain`, `certificate_type`, `auto_renew` | `POST /api/{api_version}/server/{admin_path}/certificates` |
+| POST | `/server/{admin_path}/certificates/{cert_id}/delete` | Remove a certificate | `confirm` (the domain, typed) | `DELETE /api/{api_version}/server/{admin_path}/certificates/{cert_id}` |
+| POST | `/server/{admin_path}/backup-jobs` | Create a scheduled backup job | `name`, `schedule`, `source_type`, `source_id`, `destination` | `POST /api/{api_version}/server/{admin_path}/backup-jobs` |
+| POST | `/server/{admin_path}/backup-jobs/{job_id}` | Update a scheduled backup job | `name`, `schedule`, `source_type`, `source_id`, `destination`, `enabled` | `PUT /api/{api_version}/server/{admin_path}/backup-jobs/{job_id}` |
+| POST | `/server/{admin_path}/backup-jobs/{job_id}/delete` | Delete a scheduled backup job | `confirm` (the job name, typed) | `DELETE /api/{api_version}/server/{admin_path}/backup-jobs/{job_id}` |
+| POST | `/server/{admin_path}/compliance/{type}` | Update a compliance profile | `enabled`, `settings` | `PUT /api/{api_version}/server/{admin_path}/compliance/{type}` |
 
 ### Roles & permissions
 
@@ -148,7 +183,7 @@ Host configuration, network topology, guest inventories, credentials, certificat
 
 ### Homepage
 
-- `title`: CasVPS
+- `title`: Virtualization Management
 - `description`: Managing Linux virtualization hosts.
 - `actions`:
   - `id`: `help`

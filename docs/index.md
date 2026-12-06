@@ -14,6 +14,7 @@ licensing and platform requirements permit; they are not server hosts.
 - [Install](installation.md) the binary or run the container image.
 - Review [configuration](configuration.md) and runtime data locations.
 - Use the [browser and admin guide](admin.md) to navigate server pages.
+- Install and use the [companion client](cli.md) for terminal workflows.
 - Connect through the [API](api.md) or the Proxmox compatibility surface.
 - Read the [security model](security.md) before exposing management access.
 - Review [integrations](integrations.md) for external service boundaries.

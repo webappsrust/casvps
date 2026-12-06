@@ -54,6 +54,10 @@ casvps-cli create RESOURCE --data '{"name":"example"}'
 casvps-cli update RESOURCE ID --data '{"name":"updated"}'
 casvps-cli delete RESOURCE ID
 casvps-cli request METHOD /api/v1/PATH [--data JSON]
+casvps-cli login
+casvps-cli --update [check|yes|no]
+casvps-cli --shell completions [bash|zsh|fish|powershell]
+casvps-cli --shell init [bash|zsh|fish|powershell|sh|dash|ksh]
 ```
 
 The `get`, `create`, `update`, and `delete` commands accept CasVPS resource
@@ -67,6 +71,44 @@ Responses are printed as JSON, including successful API envelope data. A
 connection or server error tries configured cluster nodes in order; an
 authorization or other client error is returned without failover. A revoked
 or expired token is cleared from the active config and default token file.
+
+`login` prompts for a token without echoing it, checks it with the server, and
+saves it to the selected user configuration. On the first interactive run,
+the client asks for a server URL, optional token, and whether to save it. When
+the `gui` feature is built and a local display is available, no-argument
+startup opens the native GUI; remote sessions use the terminal interface.
+Otherwise a terminal starts the TUI. `TERM=dumb` selects plain command mode.
+In a noninteractive run with no configured server, provide `--server` or set
+`server.primary` in `cli.yml`.
+
+The TUI and native GUI expose the same API request screen as `request`, so
+routes not listed in the quick menu remain available by entering their
+documented `/api/` or `/api2/json/` path. Destructive requests require an
+interactive confirmation; `--force` confirms them for scripts.
+
+The CLI checks the server's published binary version during each invocation.
+Interactive runs prompt before installing an available update; noninteractive
+runs install it only when `update.auto: true`. Use `--update check` to inspect,
+`--update yes` to install immediately, or `--update no` to skip. Downloads
+require HTTPS and a matching published SHA-256 before the binary is replaced
+and restarted. Update events are written to the per-user `cli.log` and stderr.
+
+Cluster health is read at startup and refreshed during interactive sessions.
+On connection failure, the client tries the health-published node URLs and
+uses the first working node for the rest of the process. A recovered cluster
+node can be promoted in the saved configuration after five minutes of primary
+failure.
+
+Shell completion scripts are generated at runtime, so they match the installed
+CLI version. For example:
+
+```sh
+eval "$(casvps-cli --shell completions bash)"
+casvps-cli --shell init zsh
+```
+
+`--shell init sh`, `dash`, or `ksh` prints a safe no-op because those shells
+do not have a supported completion generator.
 
 ## API use
 

@@ -39762,7 +39762,7 @@ Every project MUST include these scheduled tasks:
 | `session_cleanup` | Every 15 minutes | Remove expired sessions | No |
 | `privacy_request_worker` | Every minute | Claim and process queued export/deletion jobs; one global lease across the cluster, retry transient failures with bounded exponential backoff up to 24 hours | No |
 | `privacy_request_cleanup` | Daily at 03:45 | Expire ready export files after seven days and remove terminal request metadata after 30 days | No |
-| `public_ip_refresh` | On startup and every 12 hours (`@every 12h`) | Refresh the server's public addresses used for URL display when no higher-priority host source resolves: one address per family by external lookup over that family (containers and NAT hide the real address): `ifcfg.us` is the default, then `ifconfig.co`, `ifconfig.me`, `api.ipify.org`, `icanhazip.com` and `checkip.amazonaws.com`, the first that answers wins; the interfaces' global unicast IPv6 address is used only when no lookup answers over IPv6 | Yes |
+| `public_ip_refresh` | On startup and every 12 hours (`@every 12h`) | Refresh the server's public addresses used for URL display when no higher-priority host source resolves: one address per family by external lookup over that family (containers and NAT hide the real address): `ifcfg.us` is the default, then `ifconfig.co`, `ifconfig.me`, `api.ipify.org`, `icanhazip.com` and `checkip.amazonaws.com`, the first that answers with a 200 and a bare address wins (a service that refuses automated clients, as `ifconfig.co` does from some hosts with a 403, is skipped); the interfaces' global unicast IPv6 address is used only when no lookup answers over IPv6 | Yes |
 | `ip_block_cleanup` | Every minute | Lift IP blocks whose duration has expired ("IP Block Management") | No |
 | `database_check` | Every minute (`@every 1m`; `server.scheduler.tasks.database_check.schedule`) | Database connection probe, the same as `checks.database` in `/server/healthz`; drives the `database_error` notification ("Database Connection Problem") and, with a remote database, the switch to the local mirror (PART 8 → "Local SQLite Mirror") | No |
 | `token_cleanup` | Every 15 minutes | Remove expired tokens, and used or expired simple-captcha challenges | No |
@@ -71408,13 +71408,14 @@ impl DomainService {
 /// IP lookup services, asked in this order; the first is the default. Each answers the caller's
 /// address as plain text over whichever family the request used; a service that does not answer
 /// one family (some are IPv4-only) is skipped for it.
+/// Plain http on purpose: the answer is one bare address used only as a display and DNS-instruction hint, never a credential, and it is parsed as an IP before use.
 const IP_LOOKUP_SERVICES: [&str; 6] = [
-    "https://ifcfg.us",
-    "https://ifconfig.co",
-    "https://ifconfig.me/ip",
-    "https://api.ipify.org",
-    "https://icanhazip.com",
-    "https://checkip.amazonaws.com",
+    "http://ifcfg.us",
+    "http://ifconfig.co",
+    "http://ifconfig.me/ip",
+    "http://api.ipify.org",
+    "http://icanhazip.com",
+    "http://checkip.amazonaws.com",
 ];
 
 // discover_public_ips discovers our public IP addresses
@@ -71493,7 +71494,8 @@ fn is_global_unicast_v6(ip: std::net::Ipv6Addr) -> bool {
 }
 
 async fn fetch_ip(client: &reqwest::Client, url: &str) -> Result<IpAddr, AppError> {
-    let body = client.get(url).send().await?.text().await?;
+    // error_for_status: a non-2xx answer (a service that refuses automated clients answers 403) is no answer
+    let body = client.get(url).send().await?.error_for_status()?.text().await?;
     body.trim().parse::<IpAddr>().map_err(|_| AppError::ParseError)
 }
 ```

@@ -42,7 +42,7 @@ The CasVPS server runs on Linux virtualization hosts only. Windows and macOS are
 
 #### Network protocol behavior
 
-Network services support guest networking and PXE provisioning. DNS uses Hickory for DNS query processing, UDP/TCP on port 53, EDNS (RFC 6891), and DNS over TLS (RFC 7858) on TCP 853. The recursive forwarder enables DNSSEC validation (RFCs 4033–4035); configured local authoritative zones are currently unsigned. DNS dynamic UPDATE acceptance (RFC 2136 with TSIG) is not enabled by this server implementation. The certificate and private key used for DoT come from the server TLS configuration.
+Network services support guest networking and PXE provisioning. DNS uses Hickory for query processing over UDP/TCP 53, EDNS (RFC 6891), and DNS over TLS (RFC 7858) on TCP 853. Recursive lookups validate DNSSEC (RFCs 4033–4035); local authoritative zones are signed with an Ed25519 key stored in encrypted server secrets. RFC 2136 UPDATE requires a configured TSIG key explicitly granted to that zone; unsigned and ungranted updates are denied. The DoT certificate and private key come from server TLS configuration.
 
 DHCPv4 handles the client lease exchange and INFORM, RELEASE, DECLINE, relay forwarding through `giaddr`, client identifiers, option overload, option-request selection, RFC 3396 concatenation for opaque options, and RFC 3046 relay-agent option echo. Relays that send option 82 must be listed in `network.dhcp.trusted_relays`; untrusted relays are ignored. Additional server options are configured as `network.dhcp.options`, a map from numeric option codes to byte arrays, and are returned only when requested by option 55. Lease state is persisted in server configuration. DHCP uses UDP 67 on the server and UDP 68 for clients; Docker port publication does not carry layer-2 broadcasts, so directly connected clients require a layer-2-capable deployment and routed clients require a DHCP relay.
 
@@ -145,6 +145,26 @@ Host configuration, network topology, guest inventories, credentials, certificat
 - The product may retrieve operating-system media, update metadata, security data, and backups from external sources because these are part of its management and recovery workflows. Those sources remain untrusted inputs, and their failure must be surfaced rather than silently accepted.
 - Enterprise identity providers are an optional integration. An external identity assertion does not itself grant CasVPS administrative privileges; CasVPS permissions remain authoritative.
 - No security exception authorizes a guest, external service, or compatibility client to bypass CasVPS authorization or access another workload.
+
+### Homepage
+
+- `title`: CasVPS
+- `description`: Managing Linux virtualization hosts.
+- `actions`:
+  - `administration`: Administration, `/server/{admin_path}` (primary)
+  - `api`: API reference, `/server/docs/swagger`
+- `stats`:
+  - `api-version`: API version, value from `server.api_version`
+  - `host-platform`: Host platform, Linux
+- `sections`:
+  - `workloads` (title: Workloads, feature cards):
+    - `virtual-machines`: Virtual machines, `/vms`
+    - `containers`: Containers, `/containers`
+    - `storage`: Storage, `/storage`
+    - `networking`: Networking, `/server/{admin_path}/networks`
+    - `operations`: Operations and monitoring, `/server/{admin_path}/monitoring`
+  - `quick-start` (title: Quick Start):
+    - bash: `casvps-cli --help`
 
 ### API routes
 

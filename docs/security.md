@@ -94,7 +94,7 @@ protocol contract specifies otherwise. Unknown or unsupported paths return
 | Path | Availability |
 |------|--------------|
 | `/.well-known/security.txt` | Always available. |
-| `/.well-known/llms.txt` and `/llms.txt` | Always available; generated from public product and route information. |
+| `/.well-known/llms.txt` and `/llms.txt` | Always available; generated per request from IDEA/config and current OpenAPI routes. Admin, internal and metrics operations are omitted. Public registration is listed only when multi-user registration is enabled in `open` mode. |
 | `/.well-known/pgp-key.asc` | Available while the security-report PGP keypair exists. |
 | `/.well-known/acme-challenge/{token}` | Available while HTTP-01 certificate issuance is active. |
 | `/.well-known/change-password` | Available with password-auth routes; redirects to the appropriate password page with no-store headers. |
@@ -103,6 +103,12 @@ IDEA.md does not define federation, WebFinger/NodeInfo, OAuth authorization
 server metadata, Android or Apple app association, MTA-STS, EST, or mail
 autoconfiguration. Those optional paths are not enabled and return `404`.
 `/security.txt` is not the canonical path; use `/.well-known/security.txt`.
+
+The generated discovery document honors `web.llms.include_endpoints` and
+`web.llms.include_schemas`. At most ten `web.llms.custom_sections` are appended;
+each section has a title of 1–80 characters and Markdown content up to 4096
+characters. An operator can replace the generated body with
+`{data_dir}/web/.well-known/llms.txt`; the public endpoints remain available.
 
 ## Operational safeguards
 

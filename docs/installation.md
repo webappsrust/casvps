@@ -35,6 +35,38 @@ use a trusted reverse proxy to expose it to clients. To stop the installation,
 run `docker compose` with the same `--project-directory` and `-f` options and
 replace `up -d` with `down`.
 
+### All-in-one container
+
+The optional AIO image bundles CasVPS, PostgreSQL, Valkey, Tor, and I2P in one
+Debian container. It exposes only the web listener; the database and cache
+remain on Unix sockets inside the container. Use this for a single-container
+installation when the standard multi-service Compose deployment is not
+needed.
+
+Copy `docker/all-in-one.yml` into a persistent deployment directory and create
+the sibling `volumes/config` and `volumes/data` directories. The image stores
+PostgreSQL, Valkey, and application data under the data mount. PostgreSQL's
+generated password is saved in `volumes/data/db/postgres/app-password` with
+owner-only permissions and reused across restarts. Treat both mounted
+directories as sensitive and include them in the backup plan.
+
+```sh
+DEPLOY_DIR=/var/lib/casvps-aio
+mkdir -p "$DEPLOY_DIR/compose" "$DEPLOY_DIR/volumes/config" "$DEPLOY_DIR/volumes/data"
+cp docker/all-in-one.yml "$DEPLOY_DIR/compose/all-in-one.yml"
+docker compose --project-directory "$DEPLOY_DIR/compose" \
+  -f "$DEPLOY_DIR/compose/all-in-one.yml" up -d
+```
+
+The sample binds the web listener to `172.17.0.1:8006`. Change that host-side
+address and port to match the trusted reverse proxy on your system. For a
+non-default database name or user, set `DB_NAME` or `DB_USER` in the Compose
+environment before the first start. `DB_PASSWORD` is optional; when omitted,
+the entrypoint generates and persists a random password. Changing database
+initialization variables after first start does not alter the initialized
+database credentials. Stop the deployment with the same Compose command and
+`down` instead of `up -d`.
+
 ## Linux server binary
 
 Download the matching server binary and checksum manifest from

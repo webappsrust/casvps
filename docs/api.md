@@ -51,6 +51,14 @@ list endpoints use `data` plus `pagination` (`page`, `per_page`, `total`, and
 document their own response shape. Do not log or publish access tokens,
 passwords, or private keys.
 
+MCP is a POST-only Streamable HTTP JSON-RPC endpoint. Every request requires
+the same API bearer token used by REST and protocol revision `2026-07-28`.
+Non-initialize requests also match `Mcp-Method` to the JSON-RPC method;
+`tools/call` matches `Mcp-Name` to `params.name`. MCP does not accept cookies,
+creates no sessions, and exposes only operations permitted by the token scope.
+The public help JSON route returns the resolved URL, direct aliases, and live
+read-scope tool metadata.
+
 ## Shared API routes
 
 These routes are provided by the common server API in addition to the CasVPS
@@ -64,11 +72,13 @@ listed discovery and direct aliases are unversioned.
 | GET | `/api/{api_version}/server/healthz` | Public | JSON health; supports the documented text representation. Includes release/API version and public cluster health, without secrets or private addresses. |
 | GET | `/api/{api_version}/server/swagger` | Public | OpenAPI JSON document for canonical routes. |
 | GET, POST | `/api/{api_version}/server/graphql` | Public introspection; resolver authorization per operation | GraphQL queries may use GET; mutations use POST. GET never executes a mutation. |
-| POST | `/api/{api_version}/server/mcp` | Per MCP tool | Versioned MCP endpoint. |
+| POST | `/api/{api_version}/server/mcp` | Bearer required on every request | Streamable HTTP JSON-RPC, protocol revision `2026-07-28`; `tools/list` is scope-filtered and `tools/call` dispatches through the matching API handler. |
+| GET | `/api/{api_version}/server/help/mcp` | Public | Live MCP connection metadata and the standard non-operator tool list. |
 | GET | `/api/healthz`, `/api/swagger` | Public | Direct aliases to the current API version's health and OpenAPI handlers; no redirect. |
 | GET, POST | `/api/graphql` | Per GraphQL operation | Direct alias to the current version's GraphQL handler; GET queries only. |
-| POST | `/api/mcp`, `/mcp` | Per MCP tool | Direct aliases to the current version's MCP handler; no redirect. |
+| POST | `/api/mcp`, `/mcp` | Bearer required on every request | Direct aliases to the current version's MCP handler; no redirect. |
 | GET | `/api/{api_version}/server/about` | Public | Localized about content as JSON: `title`, `content`, `format`; content comes from the configured language entry or the IDEA-derived built-in Markdown. |
+| GET | `/api/{api_version}/server/help` | Public | Localized Markdown help content and the registered help-page list: `title`, `content`, `format`, `pages`. |
 | GET | `/api/{api_version}/server/privacy` | Public | Privacy policy JSON with cookie categories, data handling, tracking, retention, third-party services, CCPA state, and content. |
 | GET | `/api/{api_version}/server/terms` | Public | Localized terms JSON: `title`, `content`, `format`; uses configured content or the built-in Markdown terms. |
 | GET | `/api/{api_version}/server/dpo` | Public | DPO JSON: `name`, `email`, `privacy_url`; email falls back from DPO to general contact, and the absolute URL is null only when no request origin resolves. |
@@ -83,7 +93,6 @@ substitute the documented page-content variables without rendering the body as
 HTML.
 | GET | `/api/{api_version}/server/contact` | Public | Contact form field limits, captcha challenge, security URL, and abuse contact only. |
 | POST | `/api/{api_version}/server/contact` | Public, rate limited | Two-step contact/security report submission; first response is a review and one-use review token, second confirms delivery. Requires the form token and one supported captcha proof. |
-| GET | `/api/{api_version}/server/help` | Public | Help content. |
 | GET | `/api/{api_version}/server/auth/check` | Bearer token | Side-effect-free token validation. Returns token kind and agent scope where applicable; never echoes the token. |
 | POST | `/api/{api_version}/server/reports/{name}` | Public, per-IP rate limited | Append-only browser report intake for `csp`, `nel`, `default`, `deprecation`, `intervention`, `crash`, or `error`; accepts only that route's supported media type and never echoes report fields. |
 | GET | `/api/{api_version}/server/security` | Public | Ordered security-reporting contacts, expiry, policy/thanks URLs, and PGP metadata; request-derived URLs are null or omitted if no safe origin resolves. |

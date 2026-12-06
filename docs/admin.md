@@ -45,7 +45,8 @@ mutating forms are ordinary URL-encoded POSTs protected by CSRF and return
 | `/server/{admin_path}/backup` | Backup creation, retention, encryption, and restore. |
 | `/server/{admin_path}/scheduler` | Scheduled tasks. Backup schedules are shared with the Backup page. |
 | `/server/{admin_path}/updates` | Release channel, update checks, apply, and restart actions. |
-| `/server/{admin_path}/email` | SMTP settings and test delivery; templates are under `/templates`. |
+| `/server/{admin_path}/email` | SMTP settings, endpoint availability, effective sender, and test delivery. |
+| `/server/{admin_path}/email/templates` | Localized default/custom notification templates, previews, resets, and test delivery. |
 | `/server/{admin_path}/notifications` | Server-wide notification policy. |
 | `/server/{admin_path}/logs` | Access, error, and audit log views and downloads. `/logs/audit` is the searchable audit page. |
 | `/server/{admin_path}/compliance` | Compliance profiles, assessments, and breach workflows. |

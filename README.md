@@ -40,6 +40,8 @@ docker compose -f docker/docker-compose.yml up -d
 Configuration and application data are stored in `volumes/config` and
 `volumes/data`. Review [installation](docs/installation.md) and
 [configuration](docs/configuration.md) before exposing the management service.
+For a single-container option that bundles PostgreSQL, Valkey, Tor, and I2P,
+see the [all-in-one installation](docs/installation.md#all-in-one-container).
 
 ### Linux binary and system service
 

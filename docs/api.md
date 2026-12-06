@@ -10,12 +10,23 @@ response.
 | Surface | Path | Purpose |
 |---------|------|---------|
 | Versioned REST API | `/api/{api_version}` | CasVPS resource and administration APIs. |
-| Proxmox compatibility | `/api2/json` | The documented compatibility operations for existing clients. |
+| Proxmox compatibility | `/api2/json` | Documented compatibility operations for existing clients. |
 | JSON health | `/api/{api_version}/server/healthz` | Machine-readable public health status. |
 | API discovery | `/api/autodiscover` | API version and server connection metadata. |
+| Direct aliases | `/api/swagger`, `/api/graphql`, `/api/healthz`, `/api/mcp` | Direct aliases to the current version's canonical handlers; no redirect. |
+| MCP root alias | `/mcp` | Direct alias to `/api/{api_version}/server/mcp`; no redirect. |
 | Swagger UI | `/server/docs/swagger` | Interactive REST API reference. |
 | GraphQL UI | `/server/docs/graphql` | Interactive GraphQL reference where enabled. |
 | Public health page | `/server/healthz` | Human-readable server status. |
+
+`/api/autodiscover` is intentionally unversioned so a client can learn the
+current API version before making a versioned request. Its discovery document
+contains the project name, release version, current API version, public URLs,
+published Tor and I2P addresses, and client update versions. It does not expose
+the configurable administrator path or server settings. On Tor, public URLs
+are omitted and the onion address is returned. Use the discovered current API
+version for canonical paths; the compatibility API at `/api2/json` is
+intentionally unversioned.
 
 Use relative API paths in integrations. Do not derive a server URL from project
 metadata; replace `YOUR_SERVER` in examples with the address supplied by the
@@ -26,13 +37,129 @@ operator.
 Versioned resource and administrative routes require a bearer token with the
 needed scope and role. Resource ownership is checked for every resource ID.
 The public health and discovery routes are unauthenticated. The Proxmox
-compatibility API uses its documented ticket and CSRF-token exchange. Browser
-forms use session authentication and CSRF-protected HTML POSTs; they do not
-call bearer-only API handlers.
+compatibility API uses its ticket and CSRF-token exchange. Browser forms use
+session authentication and CSRF-protected HTML POSTs; they do not call
+bearer-only API handlers.
 
 Successful JSON responses use the standard success envelope. Errors include a
 stable code, a user-facing message, and structured details where appropriate.
-Do not log or publish access tokens, passwords, or private keys.
+JSON endpoints also support the documented `.txt` suffix and `Accept:
+text/plain` negotiation where a text representation is defined. Health checks
+are public; the API health route supports JSON and text output. Authenticated
+list endpoints use `data` plus `pagination` (`page`, `per_page`, `total`, and
+`total_pages`). Machine-only routes and plain-text metrics/report endpoints
+document their own response shape. Do not log or publish access tokens,
+passwords, or private keys.
+
+## Shared API routes
+
+These routes are provided by the common server API in addition to the CasVPS
+resource routes below. `{admin_path}` is configurable and is never discoverable
+through autodiscover. All canonical routes use `/api/{api_version}/`; only the
+listed discovery and direct aliases are unversioned.
+
+| Method | Path | Access | Contract |
+|--------|------|--------|----------|
+| GET | `/api/autodiscover` | Public | Discovery document described above; used before version negotiation. |
+| GET | `/api/{api_version}/server/healthz` | Public | JSON health; supports the documented text representation. Includes release/API version and public cluster health, without secrets or private addresses. |
+| GET | `/api/{api_version}/server/swagger` | Public | OpenAPI JSON document for canonical routes. |
+| GET, POST | `/api/{api_version}/server/graphql` | Public introspection; resolver authorization per operation | GraphQL queries may use GET; mutations use POST. GET never executes a mutation. |
+| POST | `/api/{api_version}/server/mcp` | Per MCP tool | Versioned MCP endpoint. |
+| GET | `/api/healthz`, `/api/swagger` | Public | Direct aliases to the current API version's health and OpenAPI handlers; no redirect. |
+| GET, POST | `/api/graphql` | Per GraphQL operation | Direct alias to the current version's GraphQL handler; GET queries only. |
+| POST | `/api/mcp`, `/mcp` | Per MCP tool | Direct aliases to the current version's MCP handler; no redirect. |
+| GET | `/api/{api_version}/server/about` | Public | Localized about content as JSON: `title`, `content`, `format`; content comes from the configured language entry or the IDEA-derived built-in Markdown. |
+| GET | `/api/{api_version}/server/privacy` | Public | Privacy policy JSON with cookie categories, data handling, tracking, retention, third-party services, CCPA state, and content. |
+| GET | `/api/{api_version}/server/terms` | Public | Localized terms JSON: `title`, `content`, `format`; uses configured content or the built-in Markdown terms. |
+| GET | `/api/{api_version}/server/dpo` | Public | DPO JSON: `name`, `email`, `privacy_url`; email falls back from DPO to general contact, and the absolute URL is null only when no request origin resolves. |
+
+Public page APIs return the standard `{ "ok": true, "data": ... }` envelope.
+The privacy endpoint returns `summary`, `cookies`, `data`, `tracking`,
+`retention`, `third_party`, `ccpa`, and `content`. It reflects the live
+`server.privacy.*` deployment settings; `ccpa.applicable` follows
+`server.privacy.data.sold`, while `ccpa.user_opted_out` follows the request's
+opt-out cookie. About and terms content use the resolved request language and
+substitute the documented page-content variables without rendering the body as
+HTML.
+| GET | `/api/{api_version}/server/contact` | Public | Contact form field limits, captcha challenge, security URL, and abuse contact only. |
+| POST | `/api/{api_version}/server/contact` | Public, rate limited | Two-step contact/security report submission; first response is a review and one-use review token, second confirms delivery. Requires the form token and one supported captcha proof. |
+| GET | `/api/{api_version}/server/help` | Public | Help content. |
+| GET | `/api/{api_version}/server/auth/check` | Bearer token | Side-effect-free token validation. Returns token kind and agent scope where applicable; never echoes the token. |
+| POST | `/api/{api_version}/server/reports/{name}` | Public, per-IP rate limited | Append-only browser report intake for `csp`, `nel`, `default`, `deprecation`, `intervention`, `crash`, or `error`; accepts only that route's supported media type and never echoes report fields. |
+| GET | `/api/{api_version}/server/security` | Public | Ordered security-reporting contacts, expiry, policy/thanks URLs, and PGP metadata; request-derived URLs are null or omitted if no safe origin resolves. |
+| GET | `/api/{api_version}/server/security/policy` | Public | Disclosure policy as JSON. |
+| GET | `/api/{api_version}/server/security/thanks` | Public | Researcher acknowledgments as JSON. |
+
+Unversioned aliases are direct handler aliases, not redirects. The interactive
+API pages are `/server/docs/swagger` and `/server/docs/graphql`; these are
+browser pages and are not the JSON schema/query routes.
+
+### Authentication routes
+
+| Method | Path | Contract |
+|--------|------|----------|
+| POST | `/api/{api_version}/server/auth/register` | Register an account; returns active or pending-verification status without disclosing whether a name or email was already taken. |
+| POST | `/api/{api_version}/server/auth/login` | Local login for users and Server Admins; returns a bearer login response or a 2FA challenge and sets no cookie. |
+| POST | `/api/{api_version}/server/auth/logout` | Revoke the authenticated login. |
+| POST | `/api/{api_version}/server/auth/2fa` | Complete a pending 2FA challenge. |
+| POST | `/api/{api_version}/server/auth/passkey/challenge`, `/api/{api_version}/server/auth/passkey/verify` | Begin and verify WebAuthn authentication. |
+| POST | `/api/{api_version}/server/auth/password/forgot`, `/api/{api_version}/server/auth/password/reset` | Request reset with a generic response; consume a one-time reset token in the JSON body to set a password. |
+| POST | `/api/{api_version}/server/auth/username/forgot` | Request a username reminder with a generic response. |
+| POST | `/api/{api_version}/server/auth/recovery/use` | Use a recovery key for 2FA recovery. |
+| POST | `/api/{api_version}/server/auth/verify` | Consume a one-time email verification token supplied in the JSON body. |
+| GET, POST | `/api/{api_version}/server/auth/activate/{token}` | Validate an activation token without consuming it, then atomically set the password and consume it. |
+| POST | `/api/{api_version}/server/auth/refresh` | Refresh exactly one valid browser session cookie; bearer tokens are fixed-lifetime and cannot be refreshed. |
+| GET, POST | `/api/{api_version}/server/auth/invite/user/{token}` | Validate an invite, then consume it to create the invited user. |
+| GET, POST | `/api/{api_version}/server/auth/invite/server/{token}` | Validate a Server Admin invite, then complete it with username, email, and password. |
+| GET, POST | `/api/{api_version}/server/auth/oidc/{provider}`, `/api/{api_version}/server/auth/oidc/{provider}/callback` | Conditional on an enabled OIDC provider. Begin browser login (`redirect_url`, `request_id`); POST the request ID and optional one-time code to poll/exchange, receiving pending, token, or 2FA response. |
+| GET | `/api/{api_version}/server/auth/ldap` | Conditional on at least one enabled LDAP provider; lists enabled provider IDs and display names. |
+| POST | `/api/{api_version}/server/auth/ldap/{provider}` | Conditional on enabled provider; accepts username/password and returns token, 2FA challenge, or a username-confirmation handoff for a new account. |
+| POST | `/api/{api_version}/server/auth/ldap/{provider}/exchange` | Exchange/poll the one-time username-confirmation transaction for token or 2FA response. |
+| GET | `/api/{api_version}/server/auth/saml` | Conditional on at least one enabled SAML provider; lists enabled provider IDs and display names. |
+| GET | `/api/{api_version}/server/auth/saml/{provider}` | Conditional on enabled provider; begins browser SSO and returns `redirect_url` and `request_id`. |
+| POST | `/api/{api_version}/server/auth/saml/{provider}/exchange` | Exchange/poll the browser ACS transaction for token or 2FA response. |
+| GET | `/api/{api_version}/server/security` | Public security-reporting overview: ordered contacts, expiry, policy and acknowledgments URLs, and PGP availability/metadata. URLs are omitted or null when no safe request origin is available. |
+| GET | `/api/{api_version}/server/security/policy` | Public disclosure policy as JSON. |
+| GET | `/api/{api_version}/server/security/thanks` | Public researcher acknowledgments as JSON. |
+
+OIDC, LDAP, and SAML browser handoffs use short-lived, single-use transaction
+IDs and codes (five-minute lifetime). The browser completes first-login
+username confirmation before the API exchange can return a token. Pending
+exchanges answer `202`; invalid, expired, mismatched, or replayed transaction
+values fail with `400 INVALID_REQUEST`. Provider-specific routes are absent
+when that provider is disabled.
+
+### User and administrator route families
+
+The user API includes the current profile and settings, notification
+preferences, sessions, API tokens, passkeys, SSH keys, user resources/domains,
+and user-scoped organization operations where enabled. Its base routes are
+`/api/{api_version}/users` and `/api/{api_version}/users/*`; identity is taken
+from the bearer token rather than a caller-supplied user ID. Account email
+changes use the verification flow and are not ordinary profile updates.
+The documented root operations are `GET` and `PATCH /api/{api_version}/users`
+for the authenticated profile, plus settings routes for `/settings`,
+`/settings/privacy`, `/settings/appearance`,
+`/notifications/preferences`, and `/settings/email`. Separate routes manage
+`/security/sessions`, `/tokens`, `/passkeys`, `/ssh-keys`, `/domains`, and
+user-visible workload resources. Email changes require the password (and 2FA
+proof when enabled), followed by verification; profile updates reject an
+`email` field.
+
+The Server Admin API is rooted at
+`/api/{api_version}/server/{admin_path}`. The project-specific CasVPS
+administration routes are listed below. Common server controls also include
+system/configuration, logs, users, tokens, nodes, domains, certificates, SSL,
+metrics, monitoring, backup, scheduler, email templates, pages, Tor, web
+security/robots/well-known metadata, and external-auth provider management.
+These routes require Server Admin authorization unless a route explicitly
+states otherwise. Common API families include `/system`, `/logs`, `/users`,
+`/tokens`, `/nodes`, `/domains`, `/ssl`, `/metrics`, `/monitoring`, `/backup`,
+`/scheduler`, `/email`, `/pages`, `/network/tor`, `/web`, and
+`/security/auth/{oidc,ldap,saml}`. Feature-gated provider routes appear in the
+router and OpenAPI document only while the matching provider is enabled. Full
+request schemas and conditional mount rules are served by the server's
+OpenAPI document.
 
 ## CasVPS route inventory
 
@@ -41,14 +168,13 @@ operation purpose, and request/response summary.
 
 | Method | Path | Auth | Purpose | Request / response summary |
 |--------|------|------|---------|----------------------------|
-| GET | /api/{api_version}/server/{admin_path}/system/status | Server administrator | Read host and workload summary. | No body; returns version, uptime, node/workload counts, resource use, and network state. |
+| GET | /api/{api_version}/server/{admin_path}/system/status | Server administrator | Read host and workload summary. | No body; returns version, uptime, node/workload counts, resource use, network state, and up to 100 open recovery incidents (`incident_id`, `error_kind`, optional `subject_id`, `status`, first/last seen, attempt count, outcome, and sanitized operator message). |
 | GET | /api/{api_version}/server/{admin_path}/system/config | Server administrator | Read system settings. | No body; returns current system settings. |
 | PUT | /api/{api_version}/server/{admin_path}/system/config | Server administrator | Change system settings. | Settings document; returns the resulting settings or operation result. |
-| GET | /api/{api_version}/server/{admin_path}/users | Server administrator | List managed accounts. | No body; returns account identity, role, enabled state, and creation time. |
-| POST | /api/{api_version}/server/{admin_path}/users | Server administrator | Create a managed account. | Username, optional email, role, and initial credential; returns account summary. |
-| GET | /api/{api_version}/server/{admin_path}/users/{user_id} | Server administrator | Read an account. | User ID; returns account summary. |
-| PUT | /api/{api_version}/server/{admin_path}/users/{user_id} | Server administrator | Change account settings or permissions. | User ID and changed account fields; returns updated account summary. |
-| DELETE | /api/{api_version}/server/{admin_path}/users/{user_id} | Server administrator | Remove an account. | User ID; returns operation result. |
+| GET | /api/{api_version}/server/{admin_path}/users | Server administrator (multi-user enabled) | List managed accounts. | No body; returns users visible to server administration. |
+| POST | /api/{api_version}/server/{admin_path}/users | Server administrator (multi-user enabled) | Create a pending resource-user account. | Username, optional email, role; creates no password and returns a one-use activation URL only when email delivery is unavailable. |
+| GET | /api/{api_version}/server/{admin_path}/moderation/users/{id} | Server administrator (multi-user enabled) | Read a moderated user. | User ID; returns the user view allowed by admin privacy rules. |
+| DELETE | /api/{api_version}/server/{admin_path}/moderation/users/{id} | Server administrator (multi-user enabled) | Delete a user. | `{ "confirm": true, "username": "…", "reason": "…" }`; requires explicit confirmation and reason. |
 | GET | /api/{api_version}/server/{admin_path}/nodes | Server administrator | List cluster nodes. | No body; returns node identity, address, role, health, and join time. |
 | DELETE | /api/{api_version}/server/{admin_path}/nodes/{node_id} | Server administrator | Remove a cluster node. | Node ID; returns operation result. |
 | GET | /api/{api_version}/server/{admin_path}/tokens | Server administrator | List managed API tokens. | No body; returns token owner, scopes, creation, and expiry metadata. |
@@ -61,8 +187,16 @@ operation purpose, and request/response summary.
 | POST | /api/{api_version}/server/{admin_path}/backup-jobs | Server administrator | Create a scheduled backup job. | Name, schedule, source type and ID, destination; returns job summary. |
 | PUT | /api/{api_version}/server/{admin_path}/backup-jobs/{job_id} | Server administrator | Update a scheduled backup job. | Job ID and changed job fields; returns updated job summary. |
 | DELETE | /api/{api_version}/server/{admin_path}/backup-jobs/{job_id} | Server administrator | Delete a scheduled backup job. | Job ID; returns operation result. |
-| GET | /api/{api_version}/server/{admin_path}/compliance | Server administrator | Read compliance profile state. | No body; returns profile status and enabled state. |
-| PUT | /api/{api_version}/server/{admin_path}/compliance/{type} | Server administrator | Change a compliance profile. | Profile type and settings; returns resulting profile state. |
+| GET | /api/{api_version}/server/{admin_path}/compliance | Server administrator | Read compliance status. | No body; returns status and enabled standards. |
+| GET | /api/{api_version}/server/{admin_path}/compliance/standards | Server administrator | List supported standards and enabled states. | No body; returns every supported standard. |
+| PATCH | /api/{api_version}/server/{admin_path}/compliance/standards | Server administrator | Enable or disable one standard. | `{ "standard": "gdpr", "enabled": true }`; validates a single supported standard and records a change event only when state changes. |
+| POST | /api/{api_version}/server/{admin_path}/compliance/report | Server administrator | Generate a compliance report snapshot. | Optional `standard`; returns `202` with `report_id`. |
+| GET | /api/{api_version}/server/{admin_path}/compliance/report/{report_id} | Server administrator | Read report status or completed snapshot. | Returns `202` while queued, `200` when ready, or `404` when unknown. |
+| GET | /api/{api_version}/server/{admin_path}/compliance/audit | Server administrator | Read the compliance audit log. | Cursor, bounded limit, event type, and time bounds; excludes secrets and submitted personal data. |
+| GET, POST | /api/{api_version}/server/{admin_path}/compliance/breaches | Server administrator | List or report a compliance breach. | Create accepts incident dates, severity, type, summary, description, affected categories/count, detection method, and optional containment; returns initial `detected` state. |
+| GET, PATCH | /api/{api_version}/server/{admin_path}/compliance/breaches/{breach_id} | Server administrator | Read or update a breach. | Updates status and bounded containment/root-cause/remediation notes; status transitions are forward-only. |
+| POST | /api/{api_version}/server/{admin_path}/compliance/breaches/{breach_id}/{action} | Server administrator | Advance breach lifecycle. | `action` is `investigate`, `contain`, `notify`, or `resolve`; transitions to the corresponding state. |
+| GET | /api/{api_version}/server/{admin_path}/compliance/breaches/{breach_id}/{affected\|timeline\|report} | Server administrator | Read aggregate affected counts, event timeline, or authority report draft. | Never exposes affected user identities; report is read-only and is not submitted to an authority. |
 | GET | /api/{api_version}/server/{admin_path}/audit-logs | Server administrator | Search administrative audit history. | Optional time range, user, action, and result limit; returns matching audit events. |
 | GET | /api/{api_version}/server/{admin_path}/security/events | Server administrator | Review security events. | No body; returns security event summaries. |
 | GET | /api/{api_version}/vms | Authorized resource user or administrator | List visible virtual machines. | Optional filters; returns VM identity, state, allocation, placement, and creation time. |
@@ -102,25 +236,436 @@ operation purpose, and request/response summary.
 | GET | /api/{api_version}/monitoring/nodes/{node_id}/metrics | Server administrator | Read metrics for a node. | Node ID; returns node metrics. |
 | GET | /api/{api_version}/monitoring/alerts | Server administrator | List alerts. | Optional filters; returns alert summaries. |
 | POST | /api/{api_version}/monitoring/alerts | Server administrator | Create an alert. | Alert definition; returns created alert summary. |
-| GET | /api2/json/version | Compatibility API client | Machine-only: read compatibility API version information. | No body; returns version and release identifiers. |
-| GET | /api2/json/nodes | Compatibility API credential | Machine-only: list compatibility API nodes. | No body; returns node summaries and capacity. |
-| GET | /api2/json/nodes/{node}/status | Compatibility API credential | Machine-only: read node status. | Node name; returns uptime and CPU, memory, and swap state. |
-| GET | /api2/json/nodes/{node}/qemu | Compatibility API credential | Machine-only: list node virtual machines. | Node name; returns QEMU workload summaries. |
-| GET | /api2/json/nodes/{node}/lxc | Compatibility API credential | Machine-only: list node containers. | Node name; returns LXC workload summaries. |
-| GET | /api2/json/nodes/{node}/storage | Compatibility API credential | Machine-only: list node storage. | Node name; returns storage capacity and availability. |
-| GET | /api2/json/cluster/status | Compatibility API credential | Machine-only: read compatibility cluster status. | No body; returns node and cluster status summaries. |
-| GET | /api2/json/cluster/resources | Compatibility API credential | Machine-only: list cluster resources. | No body; returns resource identity, capacity, and status. |
-| POST | /api2/json/access/ticket | Anonymous credential exchange | Machine-only: create a compatibility authentication ticket. | Username, password, and any protocol-defined challenge response; returns the ticket and CSRF token in the native compatibility response. |
-| GET | /api2/json/access/users | Compatibility API credential | Machine-only: list compatibility access users. | No body; returns user identity and enabled/expiry metadata. |
+| GET | /api2/json/version | Compatibility API client | Read compatibility API version information. | Returns version and release identifiers. |
+| GET | /api2/json/nodes | Compatibility API credential | List compatibility API nodes. | Returns node summaries and capacity. |
+| GET | /api2/json/nodes/{node}/status | Compatibility API credential | Read node status. | Node name; returns uptime and CPU, memory, and swap state. |
+| GET | /api2/json/nodes/{node}/qemu | Compatibility API credential | List node virtual machines. | Node name; returns QEMU workload summaries. |
+| GET | /api2/json/nodes/{node}/lxc | Compatibility API credential | List node containers. | Node name; returns LXC workload summaries. |
+| GET | /api2/json/nodes/{node}/storage | Compatibility API credential | List node storage. | Node name; returns storage capacity and availability. |
+| GET | /api2/json/cluster/status | Compatibility API credential | Read compatibility cluster status. | Returns node and cluster status summaries. |
+| GET | /api2/json/cluster/resources | Compatibility API credential | List cluster resources. | Returns resource identity, capacity, and status. |
+| POST | /api2/json/access/ticket | Anonymous credential exchange | Create a compatibility authentication ticket. | Username and password; returns ticket and CSRF token. |
+| GET | /api2/json/access/users | Compatibility API credential | List compatibility access users. | Returns user identity and enabled/expiry metadata. |
 
 ## Request examples
 
 ```bash
-curl --fail --silent --show-error https://YOUR_SERVER/api/v1/server/healthz
-curl --fail --silent --show-error \
+curl -q -LSsf https://YOUR_SERVER/api/v1/server/healthz
+curl -q -LSsf \
+  -H 'Accept: application/json' \
   -H 'Authorization: Bearer YOUR_API_TOKEN' \
   https://YOUR_SERVER/api/v1/vms
 ```
 
 Use `casvps-cli` for interactive connection discovery, authentication, and
 resource operations; see the [client guide](cli.md).
+
+## Additional shared API routes
+
+The route rows below complete the CasVPS-specific inventory with shared
+authentication, user, organization, and administration routes. A route is
+conditional when its feature or provider is enabled. The served OpenAPI
+document remains the machine-readable contract for request and response
+schemas. Unless a row states otherwise, resource routes require a bearer
+token with access to the target resource, and `/server/{admin_path}` routes
+require Server Admin authorization. Public discovery, health, security,
+documentation, contact, and report routes are unauthenticated. Provider routes
+are mounted only when that provider is enabled.
+
+| Method | Path | Auth | Purpose and contract summary |
+|--------|------|------|------------------------------|
+| POST | `/api/{api_version}/server/auth/password/change-required` | Public login/credential flow or bearer token, as specified | API mirror of the row above: `Authorization: Bearer` with the restricted token that login returned for a `must_change_password` account (it is valid only for this route and logout, `403 PASSWORD_CHANGE_REQUIRED`. |
+| GET | `/api/{api_version}/orgs/{slug}/security/audit` | Organization role; feature enabled | List audit events (paginated). |
+| POST | `/api/{api_version}/orgs/{slug}/security/audit/export` | Organization role; feature enabled | Request audit export. |
+| GET | `/api/{api_version}/orgs/{slug}/security/audit/export/{id}` | Organization role; feature enabled | Download audit export. |
+| GET | `/api/{api_version}/orgs/{slug}/security/audit/retention` | Organization role; feature enabled | Get retention settings. |
+| PATCH | `/api/{api_version}/orgs/{slug}/security/audit/retention` | Organization role; feature enabled | Update retention (org owner only). |
+| POST | `/api/{api_version}/users/data/export` | Authenticated user | Request the authenticated user's export; requires fresh identity verification. |
+| GET | `/api/{api_version}/users/data/export/{export_id}` | Authenticated user | Download export. |
+| GET | `/api/{api_version}/users/data/requests/{request_id}` | Authenticated user | Read the authenticated user's request state. |
+| POST | `/api/{api_version}/users/data/delete` | Authenticated user | Request deletion of the authenticated account; requires fresh identity verification and `confirm: true`. |
+| POST | `/api/{api_version}/users/data/delete/{request_id}/cancel` | Authenticated user | Cancel the authenticated user's queued deletion request; requires fresh identity verification. |
+| GET | `/api/{api_version}/users/consents` | Authenticated user | Get consents. |
+| PATCH | `/api/{api_version}/users/consents` | Authenticated user | Update consents. |
+| POST | `/api/{api_version}/users/consents/import` | Authenticated user | Import the caller’s current cookie consent snapshot. |
+| POST | `/api/{api_version}/users/reauthenticate` | Authenticated user | Verify password and any required second factor for a fresh, session-bound proof. |
+| POST | `/api/{api_version}/users/reauthenticate/passkey/challenge` | Authenticated user | Issue the short-lived WebAuthn assertion challenge for reauthentication. |
+| GET | `/api/{api_version}/server/{admin_path}/security/blocked-ips` | Server Admin | List blocked IPs. |
+| POST | `/api/{api_version}/server/{admin_path}/security/blocked-ips` | Server Admin | Manually block an address or CIDR. Body: `ip` (required, a valid address or CIDR, normalized), `reason` (optional, at most 500 characters, default `manual`) and `duration` (optional, from `1m` to `365d`). |
+| GET | `/api/{api_version}/server/{admin_path}/security/blocked-ips/{ip}` | Server Admin | Get block details (`{ip}` is an address, or a CIDR written with `_` in place of `/`, for example `192.0.2.0_24`; the POST body carries the plain CIDR). |
+| DELETE | `/api/{api_version}/server/{admin_path}/security/blocked-ips/{ip}` | Server Admin | Unblock IP. |
+| PATCH | `/api/{api_version}/server/{admin_path}/security/blocked-ips/{ip}` | Server Admin | Extend or make permanent, exactly one key (otherwise `422`): `{ "extend": "24h" }` (a duration of 1 minute to 365 days written with `m`, `h` or `d`) sets `expires_at` to the later of now and the current expiry. |
+| POST | `/api/{api_version}/server/{admin_path}/security/blocked-ips/bulk` | Server Admin | `{ "action": "unblock", "ips": ["…"] }` (1–500 plain addresses or CIDRs) unblocks each one; returns `{ "unblocked": 0, "not_found": [] }`. Unknown entries do not fail the batch, and every unblock is recorded in the audit log. |
+| GET | `/api/{api_version}/server/{admin_path}/security/blocked-ips/export` | Server Admin | Download the current blocks as CSV (`?format=csv`, the default) or JSON. Exports include `ip`, `cidr`, `type`, `reason`, `blocked_at`, `expires_at`, `offense_count`, `auto_blocked`, and `blocked_by`. |
+| DELETE | `/api/{api_version}/server/{admin_path}/security/blocked-ips/expired` | Server Admin | Immediately purge only blocks with a non-null `expires_at` at or before the current UTC time; active and permanent blocks and manually released history are untouched. Returns the deleted count. |
+| GET | `/api/{api_version}/server/{admin_path}/security/allowlist` | Server Admin | List allowlisted IPs/CIDRs with `id` equal to unpadded base64url of each normalized CIDR (see Allowlist section). |
+| POST | `/api/{api_version}/server/{admin_path}/security/allowlist` | Server Admin | Add IP/CIDR to allowlist; reject a duplicate normalized CIDR with `409` so its canonical ID identifies exactly one entry. |
+| DELETE | `/api/{api_version}/server/{admin_path}/security/allowlist/{id}` | Server Admin | Remove the entry whose `id` is base64url (no padding) of its normalized CIDR string; decode, normalize, and compare exact CIDR values. |
+| GET | `/api/{api_version}/server/{admin_path}/security/allowlist/check/{ip}` | Server Admin | Check if IP is allowlisted. |
+| GET | `/api/{api_version}/server/{admin_path}/security/locked-accounts` | Server Admin | List locked accounts (each entry has `kind`, `id`, `locked_until`). |
+| DELETE | `/api/{api_version}/server/{admin_path}/security/locked-accounts/{kind}/{id}` | Server Admin | Unlock an account (`{kind}` is `user` or `admin`; `{id}` is `users.id` or `admins.id`, both integers, written in decimal in the path). |
+| GET | `/api/{api_version}/server/{admin_path}/security/settings` | Server Admin | Get the security settings ("Security settings API contract"). |
+| PATCH | `/api/{api_version}/server/{admin_path}/security/settings` | Server Admin | Update the security settings (partial body; unknown key `400`, invalid value `422`; returns the updated `settings`). |
+| GET | `/api/{api_version}/server/{admin_path}/security/auth` | Server Admin | Get auth settings (password policy, provider summaries, etc.). |
+| PATCH | `/api/{api_version}/server/{admin_path}/security/auth` | Server Admin | Update shared auth settings. |
+| GET | `/api/{api_version}/server/{admin_path}/security/auth/oidc/providers` | Server Admin | List configured OIDC providers. |
+| POST | `/api/{api_version}/server/{admin_path}/security/auth/oidc/providers` | Server Admin | Create OIDC provider. |
+| GET | `/api/{api_version}/server/{admin_path}/security/auth/oidc/providers/{provider}` | Server Admin | Get one OIDC provider. |
+| PATCH | `/api/{api_version}/server/{admin_path}/security/auth/oidc/providers/{provider}` | Server Admin | Update one OIDC provider. |
+| DELETE | `/api/{api_version}/server/{admin_path}/security/auth/oidc/providers/{provider}` | Server Admin | Remove one OIDC provider. |
+| POST | `/api/{api_version}/server/{admin_path}/security/auth/oidc/providers/{provider}/test` | Server Admin | Test one OIDC provider. |
+| GET | `/api/{api_version}/server/{admin_path}/security/auth/ldap/providers` | Server Admin | List configured LDAP providers. |
+| POST | `/api/{api_version}/server/{admin_path}/security/auth/ldap/providers` | Server Admin | Create LDAP provider. |
+| GET | `/api/{api_version}/server/{admin_path}/security/auth/ldap/providers/{provider}` | Server Admin | Get one LDAP provider. |
+| PATCH | `/api/{api_version}/server/{admin_path}/security/auth/ldap/providers/{provider}` | Server Admin | Update one LDAP provider. |
+| DELETE | `/api/{api_version}/server/{admin_path}/security/auth/ldap/providers/{provider}` | Server Admin | Remove one LDAP provider. |
+| POST | `/api/{api_version}/server/{admin_path}/security/auth/ldap/providers/{provider}/test` | Server Admin | Test one LDAP provider. |
+| GET | `/api/{api_version}/server/{admin_path}/security/auth/saml/providers` | Server Admin | List configured SAML providers. |
+| POST | `/api/{api_version}/server/{admin_path}/security/auth/saml/providers` | Server Admin | Create SAML provider (auto-generates a self-signed SP keypair unless certs are supplied). |
+| GET | `/api/{api_version}/server/{admin_path}/security/auth/saml/providers/{provider}` | Server Admin | Get one SAML provider. |
+| PATCH | `/api/{api_version}/server/{admin_path}/security/auth/saml/providers/{provider}` | Server Admin | Update one SAML provider. |
+| DELETE | `/api/{api_version}/server/{admin_path}/security/auth/saml/providers/{provider}` | Server Admin | Remove one SAML provider (invalidates active sessions for that provider). |
+| POST | `/api/{api_version}/server/{admin_path}/security/auth/saml/providers/{provider}/test` | Server Admin | Test one SAML provider (fetch/parse IdP metadata, validate SP cert, dry-run AuthnRequest). |
+| GET | `/api/{api_version}/server/{admin_path}/security/auth/saml/providers/{provider}/metadata` | Server Admin | Download this provider's SP metadata XML (admin convenience; same document served publicly at `/server/auth/saml/{provider}/metadata`). |
+| POST | `/api/{api_version}/server/{admin_path}/security/auth/saml/providers/{provider}/certificate` | Server Admin | Regenerate the self-signed SP keypair (`{ "mode": "generate" }`) or upload an admin-supplied one (`multipart/form-data` with `mode=upload` and the file parts `certificate` and `private_key`, PEM; a key that does not. |
+| GET | `/api/{api_version}/server/{admin_path}/security/ratelimit` | Server Admin | Get rate limit settings. |
+| PATCH | `/api/{api_version}/server/{admin_path}/security/ratelimit` | Server Admin | Update rate limit settings. |
+| GET | `/api/{api_version}/server/{admin_path}/security/tokens` | Server Admin | List only the authenticated Server Admin's API tokens. |
+| DELETE | `/api/{api_version}/server/{admin_path}/security/tokens/{id}` | Server Admin | Revoke one of the authenticated Server Admin's API tokens. |
+| POST | `/api/{api_version}/server/{admin_path}/security/tokens/{id}/rotate` | Server Admin | Rotate one of the authenticated Server Admin's API tokens. |
+| POST | `/api/{api_version}/server/{admin_path}/compliance/breaches/{breach_id}/investigate` | Server Admin | Start investigation. |
+| POST | `/api/{api_version}/server/{admin_path}/compliance/breaches/{breach_id}/contain` | Server Admin | Mark as contained. |
+| POST | `/api/{api_version}/server/{admin_path}/compliance/breaches/{breach_id}/notify` | Server Admin | Send notifications. |
+| POST | `/api/{api_version}/server/{admin_path}/compliance/breaches/{breach_id}/resolve` | Server Admin | Mark as resolved. |
+| GET | `/api/{api_version}/server/{admin_path}/compliance/breaches/{breach_id}/affected` | Server Admin | Aggregate affected summary, never identities: `{ "affected_count": 0, "affected_data": ["email"], "notifications": { "queued": 0, "sent": 0, "failed": 0 } }`. |
+| GET | `/api/{api_version}/server/{admin_path}/compliance/breaches/{breach_id}/timeline` | Server Admin | Breach timeline/events. |
+| GET | `/api/{api_version}/server/{admin_path}/compliance/breaches/{breach_id}/report` | Server Admin | Authority report draft for `?authority={standard}&format=json\|md` (see "Authority reports"); read-only, nothing is sent anywhere. |
+| GET | `/api/{api_version}/users` | Authenticated user | Current user's profile. |
+| PATCH | `/api/{api_version}/users` | Authenticated user | Update current user's profile. It never changes the account email: an `email` field answers `422`, because that change needs the proof flow (`POST /users/settings/email/account`: current password, the 2FA code when. |
+| GET | `/api/{api_version}/users/tokens` | Authenticated user | Current user's API tokens. |
+| GET | `/api/{api_version}/users/security` | Authenticated user | Current user's security settings. |
+| GET | `/api/{api_version}/users/settings` | Authenticated user | Current user's account settings ("Account settings contract"). |
+| PATCH | `/api/{api_version}/users/settings` | Authenticated user | Update the account settings ("Account settings contract"). |
+| GET | `/api/{api_version}/users/settings/privacy` | Authenticated user | Current user's privacy settings. |
+| PATCH | `/api/{api_version}/users/settings/privacy` | Authenticated user | Update the privacy settings. |
+| GET | `/api/{api_version}/users/settings/appearance` | Authenticated user | Current user's appearance settings. |
+| PATCH | `/api/{api_version}/users/settings/appearance` | Authenticated user | Update the appearance settings. |
+| GET | `/api/{api_version}/orgs` | Organization role; feature enabled | List user's organizations. |
+| POST | `/api/{api_version}/orgs` | Organization role; feature enabled | Create new organization. |
+| GET | `/api/{api_version}/orgs/{slug}` | Organization role; feature enabled | Get specific org. |
+| GET | `/api/{api_version}/orgs/{slug}/members` | Organization role; feature enabled | Get org members. |
+| GET | `/api/{api_version}/orgs/{slug}/settings` | Organization role; feature enabled | Get org settings. |
+| JSON | `/api/{api_version}/*` | Bearer token with route permission | JSON. |
+| JSON | `/api/{api_version}/jokes/random` | Bearer token with route permission | Text. |
+| JSON | `/api/{api_version}/server/healthz` | Public | Text. |
+| JSON | `/api/{api_version}/users/{username}` | Authenticated user | Text. |
+| GET | `/api/{api_version}/server/metrics[/{service}]` | Bearer token with route permission | Same per-service token. |
+| GET | `/api/metrics[/{service}]` | Bearer token with route permission | Same per-service token. |
+| GET | `/api/{api_version}` | Bearer token with route permission | None. |
+| GET | `/api/swagger` | Bearer token with route permission | None. |
+| POST | `/api/mcp` | Bearer token with route permission | Bearer (required). |
+| GET | `/api/healthz` | Bearer token with route permission | None. |
+| GET, POST | `/api/{api_version}/server/preferences` | Bearer token with route permission | None. |
+| GET | `/api/{api_version}/server/preferences/sync` | Bearer token with route permission | None. |
+| GET | `/api/{api_version}/server/preferences/sync/import` | Bearer token with route permission | None. |
+| ALL | `/api/{api_version}/server/{admin_path}/*` | Server Admin | Bearer. |
+| GET | `/api/{api_version}/server/help/mcp` | Public | MCP help (JSON, no auth; the same content as the help page): `enabled`, `url`, `aliases`, `auth`, `tools` and `project` — field names are fixed, see "/server/help/mcp". |
+| GET | `/api/{api_version}/server/{admin_path}/updates` | Server Admin | The updates object of "Updates API contract" below. |
+| PATCH | `/api/{api_version}/server/{admin_path}/updates` | Server Admin | Update the settings of the Update table with a partial `{ "update": { ... } }` body (see "Updates API contract" below; unknown keys `400`, invalid values `422`); returns the updated `settings` object. |
+| POST | `/api/{api_version}/server/{admin_path}/updates/check` | Server Admin | Run the update check: `200 { "current", "latest", "channel", "update_available" }`. |
+| POST | `/api/{api_version}/server/{admin_path}/updates/apply` | Server Admin | Stage the release as in "Update Flow" and restart; `409 NOT_ELEVATED` (with the manual command) only when neither install path is allowed: the server was not started elevated AND the user-installed path of "Automatic. |
+| POST | `/api/{api_version}/server/{admin_path}/updates/dismiss` | Server Admin | Body `{ "version": "x.y.z" }`: hide the banner for this admin and that version. |
+| GET | `/api/{api_version}/server/{admin_path}/network/blocklists` | Server Admin | List all blocklist sources with stats. |
+| PATCH | `/api/{api_version}/server/{admin_path}/network/blocklists` | Server Admin | Update blocklist settings (enabled, action, etc.). |
+| POST | `/api/{api_version}/server/{admin_path}/network/blocklists/sources` | Server Admin | Add a blocklist source: required `id`, `type` and HTTPS `url`; optional `format` (default `auto`) and `enabled` (default `true`). |
+| PATCH | `/api/{api_version}/server/{admin_path}/network/blocklists/sources/{id}` | Server Admin | Update a source: any of `url`, `type`, `format`, `enabled`; an `id` in the body answers `422` (the id is immutable). |
+| DELETE | `/api/{api_version}/server/{admin_path}/network/blocklists/sources/{id}` | Server Admin | Remove blocklist source. |
+| POST | `/api/{api_version}/server/{admin_path}/network/blocklists/update` | Server Admin | Trigger immediate update of all enabled sources. |
+| POST | `/api/{api_version}/server/{admin_path}/network/blocklists/update/{id}` | Server Admin | Trigger update of specific source. |
+| GET | `/api/{api_version}/server/{admin_path}/network/blocklists/stats` | Server Admin | Get aggregate blocklist statistics. |
+| GET | `/api/{api_version}/server/{admin_path}/network/blocklists/check/{ip}` | Server Admin | Check if an IP is in any blocklist. |
+| GET | `/api/{api_version}/server/{admin_path}/setup` | Setup Bearer token | Return each wizard step as `done` or `pending`. |
+| POST | `/api/{api_version}/server/{admin_path}/setup/verify` | Setup Bearer token | Verify the setup token. |
+| POST | `/api/{api_version}/server/{admin_path}/setup/account` | Setup Bearer token | Create the pending primary admin; body includes `username`, `email`, `password`, and `confirm_password`. |
+| POST | `/api/{api_version}/server/{admin_path}/setup/token` | Setup Bearer token | Replace any unacknowledged token and disclose the new API token once; API disclosure acknowledges it. |
+| POST | `/api/{api_version}/server/{admin_path}/setup/config` | Setup Bearer token | Save application name, FQDN, and mode to `server.yml`. |
+| POST | `/api/{api_version}/server/{admin_path}/setup/security` | Setup Bearer token | Save an optional backup encryption password and the two-factor choice. |
+| POST | `/api/{api_version}/server/{admin_path}/setup/totp/setup` | Setup Bearer token | Start pending TOTP enrollment and return the secret and provisioning payload. |
+| POST | `/api/{api_version}/server/{admin_path}/setup/totp/verify` | Setup Bearer token | Verify the TOTP code and disclose recovery keys plus an acknowledgement ID once. |
+| POST | `/api/{api_version}/server/{admin_path}/setup/totp/recovery-keys/ack` | Setup Bearer token | Acknowledge recovery-key storage and activate pending TOTP. |
+| POST | `/api/{api_version}/server/{admin_path}/setup/services` | Setup Bearer token | Save the Multi-User setting. |
+| POST | `/api/{api_version}/server/{admin_path}/setup/complete` | Setup Bearer token | Atomically activate the admin and complete setup when all steps are acknowledged. |
+
+Every setup API request uses `Authorization: Bearer <setup-token>`; the token
+is never sent in a query, cookie, or JSON body. Setup has no session. The
+admin account remains disabled until completion, progress survives restarts,
+and incomplete steps resume with the same valid setup token. Completion
+invalidates the setup credential. The server-rendered wizard submits
+CSRF-protected forms to the matching step routes and works without JavaScript.
+| GET | `/api/{api_version}/server/{admin_path}/settings` | Server Admin | Get server settings. |
+| PATCH | `/api/{api_version}/server/{admin_path}/settings` | Server Admin | Update server settings. |
+| GET | `/api/{api_version}/server/{admin_path}/status` | Server Admin | Server status (detailed). |
+| GET | `/api/{api_version}/server/{admin_path}/stats` | Server Admin | Statistics. |
+| POST | `/api/{api_version}/server/{admin_path}/restart` | Server Admin | Restart server: body `{ "confirm": "RESTART" }` (the same typed word as the web form; anything else is `422`); answers `202` with the standard envelope `{ "ok": true, "data": { "restarting": true } }` and then exits. |
+| GET | `/api/{api_version}/server/{admin_path}/network` | Server Admin | Network overview: listeners (address, port, protocol), TLS state, trusted proxies, Tor and I2P status (the page's data). |
+| PATCH | `/api/{api_version}/server/{admin_path}/network` | Server Admin | Update `address`, `port` and `trusted_proxies`. The `additional` proxy list accepts IP or CIDR strings and replaces the existing additional list. |
+| GET | `/api/{api_version}/server/{admin_path}/privacy` | Server Admin | The `server.privacy.*` settings the page edits (consent text, `data.sold`, retention, cookie categories). |
+| PATCH | `/api/{api_version}/server/{admin_path}/privacy` | Server Admin | Update those settings (validated; an invalid value is rejected with `400 VALIDATION_FAILED`); the page form is `POST /server/{admin_path}/privacy` with the same fields. |
+| GET | `/api/{api_version}/server/{admin_path}/notifications` | Server Admin | The server-wide `notifications.*` policy the page edits. |
+| PATCH | `/api/{api_version}/server/{admin_path}/notifications` | Server Admin | Update that policy (validated; the page form is `POST /server/{admin_path}/notifications`). |
+| GET | `/api/{api_version}/server/{admin_path}/network/geoip` | Server Admin | Read the GeoIP policy fields `deny_countries`, `allow_countries`, `unknown_behavior`, `tor_behavior`, `content_restrictions` and `presets`, together with the current GeoIP database status. |
+| PATCH | `/api/{api_version}/server/{admin_path}/network/geoip` | Server Admin | Update any of the six GeoIP policy fields; omitted fields remain unchanged. Unknown fields return `400`; invalid values return `422`. Country lists use country codes. |
+| POST | `/api/{api_version}/server/{admin_path}/network/geoip/update` | Server Admin | Refresh the databases now (`202`, runs the `geoip_update` task once); the page form is `POST /server/{admin_path}/network/geoip/update`. |
+| GET | `/api/{api_version}/server/{admin_path}/security/reports` | Server Admin | List security reports newest first, optionally filtered by `status`. Uses the standard pagination envelope (`page` default 1, `limit` default 250, range 1–250; out of range returns `422`). List results do not expose encrypted report bodies. |
+| GET | `/api/{api_version}/server/{admin_path}/security/reports/{tracking_id}` | Server Admin | One report: metadata, status, researcher comment, disclosure date and the decrypted body (the decrypting action is audited). |
+| PATCH | `/api/{api_version}/server/{admin_path}/security/reports/{tracking_id}` | Server Admin | Update `status`, `severity`, `researcher_comment`, `disclosure_date` and `cve_id`; the page form is `POST /server/{admin_path}/security/reports/{tracking_id}`. |
+| GET | `/api/{api_version}/server/{admin_path}/admins/count` | Server Admin | Total admin count (number only — no listing; see Server Admin Privacy). |
+| DELETE | `/api/{api_version}/server/{admin_path}/admins/{username}` | Server Admin | Delete admin by username (must know it; non-primary only). |
+| POST | `/api/{api_version}/server/{admin_path}/admins/{username}/disable` | Server Admin | Disable admin by username (must know it). |
+| POST | `/api/{api_version}/server/{admin_path}/admins/{username}/enable` | Server Admin | Enable admin by username (must know it). |
+| POST | `/api/{api_version}/server/{admin_path}/admins/invite` | Server Admin | Generate an anonymous admin invite link: JSON `{ "expires_at": "RFC 3339 timestamp or null", "max_uses": 1 }`, both optional (`max_uses` defaults to 1, `0` = unlimited), with no recipient name or email. Returns the invite ID, code, and link once. |
+| GET | `/api/{api_version}/server/{admin_path}/admins/invites` | Server Admin | List the caller's own admin invites (never another admin's; no URL or hash). |
+| DELETE | `/api/{api_version}/server/{admin_path}/admins/invites/{id}` | Server Admin | Revoke one of the caller's own admin invites (`404` for another admin's). |
+| GET | `/api/{api_version}/server/{admin_path}/{admin_username}/profile` | Server Admin | Get admin profile. |
+| PATCH | `/api/{api_version}/server/{admin_path}/{admin_username}/profile` | Server Admin | Update admin profile. |
+| POST | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/password` | Server Admin | Change the signed-in admin's password: body `{ "current_password", "new_password" }`; verifies the current password in constant time and applies the password policy and history rules. |
+| GET | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/token` | Server Admin | Read the signed-in admin's dedicated `profile` token metadata, including masked credential details, or return `404` if no token exists. This route requires Bearer authentication. |
+| POST | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/token` | Server Admin | Create the `profile` token (`201`) or regenerate it (`200`) with its existing scopes and expiry. The new credential is shown once and the previous value stops working immediately. |
+| GET | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security` | Server Admin | Get admin MFA status (TOTP enabled, passkey list, recovery keys remaining). |
+| POST | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/totp/setup` | Server Admin | Start TOTP setup (requires current password; returns secret and QR payload). |
+| POST | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/totp/verify` | Server Admin | Verify the 6-digit code; returns recovery keys ONCE and leaves TOTP pending acknowledgement. |
+| POST | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/setup` | Server Admin | Start WebAuthn registration (requires current password; returns options and server-side challenge ID). |
+| POST | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/register` | Server Admin | Complete WebAuthn registration; returns one-time recovery keys plus `acknowledgement_id` and leaves passkey pending acknowledgement. |
+| POST | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/totp/disable` | Server Admin | Disable TOTP: body `current_password` and exactly one of `totp_code` or `recovery_key` (a used recovery key is consumed); `422` for both or neither. |
+| POST | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/totp/recovery-keys` | Server Admin | Regenerate recovery keys with `current_password` and one valid second factor: a TOTP code for a TOTP account, or a passkey assertion (`challenge_id` and `credential`) for a passkey-only account. |
+| PATCH | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/{id}` | Server Admin | Rename a passkey: body `{ "name": "…" }`, trimmed, 1–64 characters, no control characters (`422` otherwise); `200` with `{ "id", "name", "created_at", "last_used_at" }`, `404` for an unknown id; audit event. |
+| DELETE | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/{id}` | Server Admin | Revoke one passkey. |
+| GET | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/sessions` | Server Admin | List the signed-in admin's own sessions: `id`, `created_at`, `last_seen_at`, `ip`, `user_agent`, `current` (true for the session making the request). |
+| DELETE | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/sessions/{id}` | Server Admin | End one of the admin's own sessions (not the current one); audit `admin.session_revoked` with revoked by = the admin. |
+| POST | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/recovery-keys/ack` | Server Admin | Acknowledge with `{ "acknowledgement_id": "…", "acknowledged": true }`; activates only the credential bound to that one-time ID. |
+| GET | `/api/{api_version}/server/{admin_path}/{admin_username}/preferences` | Server Admin | Get admin preferences (theme, notifications). |
+| PATCH | `/api/{api_version}/server/{admin_path}/{admin_username}/preferences` | Server Admin | Update admin preferences. |
+| GET | `/api/{api_version}/server/{admin_path}/branding` | Server Admin | Get branding settings. |
+| PATCH | `/api/{api_version}/server/{admin_path}/branding` | Server Admin | Update a partial branding document containing `branding`, `seo`, and `web.ui` settings; returns the saved settings. |
+| GET | `/api/{api_version}/server/{admin_path}/ssl` | Server Admin | Get SSL settings. |
+| PATCH | `/api/{api_version}/server/{admin_path}/ssl` | Server Admin | Update SSL settings. |
+| GET | `/api/{api_version}/server/{admin_path}/metrics` | Server Admin | Get the `server.metrics.*` settings the Metrics page edits. |
+| PATCH | `/api/{api_version}/server/{admin_path}/metrics` | Server Admin | Update those settings (validated; `400 VALIDATION_FAILED` otherwise); the page form is `POST /server/{admin_path}/metrics`. |
+| POST | `/api/{api_version}/server/{admin_path}/ssl/renew` | Server Admin | Force renewal of an app-managed certificate (`{config_dir}/ssl/letsencrypt/{fqdn}/`); a system-managed (`/etc/letsencrypt`) or user-managed local certificate is not renewed by the app and answers `409 CONFLICT`. |
+| GET | `/api/{api_version}/server/{admin_path}/ssl/dns-credentials` | Server Admin | Read DNS-01 credential status, including the provider, required variable names and whether each value is configured, plus the last validation time. Secret values are never returned. |
+| PATCH | `/api/{api_version}/server/{admin_path}/ssl/dns-credentials` | Server Admin | Write-only credentials. The request requires `current_password`; omitted credential names are unchanged, and `clear: true` clears configured credentials. Secret values are never returned. |
+| GET | `/api/{api_version}/server/{admin_path}/network/tor` | Server Admin | Get Tor status. |
+| PATCH | `/api/{api_version}/server/{admin_path}/network/tor` | Server Admin | Update Tor settings. |
+| POST | `/api/{api_version}/server/{admin_path}/network/tor/regenerate` | Server Admin | Regenerate .onion address. |
+| POST | `/api/{api_version}/server/{admin_path}/network/tor/validate` | Server Admin | Validate the settings without saving them. |
+| POST | `/api/{api_version}/server/{admin_path}/network/tor/restart` | Server Admin | Restart the Tor process. |
+| GET | `/api/{api_version}/server/{admin_path}/network/tor/vanity` | Server Admin | Get vanity generation status. |
+| POST | `/api/{api_version}/server/{admin_path}/network/tor/vanity` | Server Admin | Start vanity generation. |
+| DELETE | `/api/{api_version}/server/{admin_path}/network/tor/vanity` | Server Admin | Cancel vanity generation. |
+| POST | `/api/{api_version}/server/{admin_path}/network/tor/vanity/apply` | Server Admin | Apply vanity address. |
+| POST | `/api/{api_version}/server/{admin_path}/network/tor/import` | Server Admin | Import external keys. |
+| GET | `/api/{api_version}/server/{admin_path}/web` | Server Admin | Get web settings. |
+| PATCH | `/api/{api_version}/server/{admin_path}/web` | Server Admin | Update web settings. |
+| GET | `/api/{api_version}/server/{admin_path}/announcements` | Server Admin | Get the announcements (`{ "web": { "announcements": { "enabled", "messages" } } }`, "Announcements API contract"). |
+| PATCH | `/api/{api_version}/server/{admin_path}/announcements` | Server Admin | Replace the announcements with a `{ "web": { "announcements": { ... } } }` body (the message list is replaced as a whole; invalid value `422`; returns the stored object). |
+| GET | `/api/{api_version}/server/{admin_path}/footer` | Server Admin | Get the custom footer HTML and its sanitized preview. |
+| PATCH | `/api/{api_version}/server/{admin_path}/footer` | Server Admin | Set the custom footer HTML with `{ "html": "..." }` (sanitized on output, an empty string resets to the default; `422` when it is not a string; returns the stored value and the sanitized preview). |
+| GET | `/api/{api_version}/server/{admin_path}/web/robots` | Server Admin | Get robots.txt config. |
+| PATCH | `/api/{api_version}/server/{admin_path}/web/robots` | Server Admin | Update robots.txt. |
+| GET | `/api/{api_version}/server/{admin_path}/web/robots/preview` | Server Admin | Preview robots.txt. |
+| GET | `/api/{api_version}/server/{admin_path}/web/security` | Server Admin | Get security.txt config. |
+| PATCH | `/api/{api_version}/server/{admin_path}/web/security` | Server Admin | Update security.txt. |
+| GET | `/api/{api_version}/server/{admin_path}/web/security/preview` | Server Admin | Preview security.txt. |
+| GET | `/api/{api_version}/server/{admin_path}/web/well-known` | Server Admin | Get the read-only well-known metadata: the supported entries, their source and status (there are no well-known settings). |
+| PATCH | `/api/{api_version}/server/{admin_path}/web/well-known` | Server Admin | Update the security.txt inputs used by the rendered well-known entry: canonical `contact` values and an RFC 3339 `expires` timestamp. These are security and contact settings; there are no well-known settings. |
+| GET | `/api/{api_version}/server/{admin_path}/web/well-known/preview/{name}` | Server Admin | Preview the exact rendered body for one well-known entry. |
+| GET | `/api/{api_version}/server/{admin_path}/pages` | Server Admin | Get all page settings. |
+| GET | `/api/{api_version}/server/{admin_path}/pages/about` | Server Admin | Get about page content. |
+| PATCH | `/api/{api_version}/server/{admin_path}/pages/about` | Server Admin | Update about page. |
+| GET | `/api/{api_version}/server/{admin_path}/pages/privacy` | Server Admin | Get privacy policy. |
+| PATCH | `/api/{api_version}/server/{admin_path}/pages/privacy` | Server Admin | Update privacy policy. |
+| GET | `/api/{api_version}/server/{admin_path}/pages/contact` | Server Admin | Get the contact page settings: `enabled`, `recipient_email` (the `server.contact.general.email` value), `captcha` and `success_message`. |
+| PATCH | `/api/{api_version}/server/{admin_path}/pages/contact` | Server Admin | Update the contact page settings: the same four fields, an omitted field is unchanged, an invalid `recipient_email` answers `422`; `recipient_email` sets `server.contact.general.email`. |
+| GET | `/api/{api_version}/server/{admin_path}/pages/help` | Server Admin | Get help page content. |
+| PATCH | `/api/{api_version}/server/{admin_path}/pages/help` | Server Admin | Update help page. |
+| GET | `/api/{api_version}/server/{admin_path}/pages/terms` | Server Admin | Get terms of service. |
+| PATCH | `/api/{api_version}/server/{admin_path}/pages/terms` | Server Admin | Update terms of service. |
+| DELETE | `/api/{api_version}/server/{admin_path}/pages/{page}` | Server Admin | Reset the page to its default (removes the override entry; `{page}` is `about`, `privacy`, `terms` or `help`). |
+| POST | `/api/{api_version}/server/{admin_path}/pages/{page}/preview` | Server Admin | Render the submitted content with the page's sanitizer without saving it (the preview of the admin editor). |
+| GET | `/api/{api_version}/server/{admin_path}/email` | Server Admin | Get email settings. |
+| PATCH | `/api/{api_version}/server/{admin_path}/email` | Server Admin | Update email settings. |
+| POST | `/api/{api_version}/server/{admin_path}/email/test` | Server Admin | Send test email. |
+| GET | `/api/{api_version}/server/{admin_path}/email/templates` | Server Admin | List email templates. |
+| GET | `/api/{api_version}/server/{admin_path}/email/templates/{name}` | Server Admin | Get the named template (`user_welcome` and `admin_welcome` are separate resources). |
+| PUT | `/api/{api_version}/server/{admin_path}/email/templates/{name}` | Server Admin | Update only the named template (`user_welcome` and `admin_welcome` are separate resources). |
+| POST | `/api/{api_version}/server/{admin_path}/email/templates/{name}/reset` | Server Admin | Reset to default. |
+| POST | `/api/{api_version}/server/{admin_path}/email/templates/{name}/preview` | Server Admin | Preview template. |
+| POST | `/api/{api_version}/server/{admin_path}/email/templates/{name}/test` | Server Admin | Send the template rendered with sample data to one address: body `to` (required, valid email), optional `subject` and `body` (unsaved content); the subject is prefixed `[TEST]`; success returns the recipient and template name. |
+| GET | `/api/{api_version}/server/{admin_path}/scheduler` | Server Admin | List scheduled tasks. |
+| GET | `/api/{api_version}/server/{admin_path}/scheduler/{id}` | Server Admin | Get task details. |
+| PATCH | `/api/{api_version}/server/{admin_path}/scheduler/{id}` | Server Admin | Update task. |
+| POST | `/api/{api_version}/server/{admin_path}/scheduler/{id}/run` | Server Admin | Run task now. |
+| POST | `/api/{api_version}/server/{admin_path}/scheduler/{id}/enable` | Server Admin | Enable task. |
+| POST | `/api/{api_version}/server/{admin_path}/scheduler/{id}/disable` | Server Admin | Disable task. |
+| GET | `/api/{api_version}/server/{admin_path}/scheduler/{id}/history` | Server Admin | Get execution history (newest first, paginated). |
+| GET | `/api/{api_version}/server/{admin_path}/backup` | Server Admin | List backups. |
+| POST | `/api/{api_version}/server/{admin_path}/backup` | Server Admin | Create backup. |
+| GET | `/api/{api_version}/server/{admin_path}/backup/{id}` | Server Admin | Get backup details. |
+| DELETE | `/api/{api_version}/server/{admin_path}/backup/{id}` | Server Admin | Delete a backup. If it is the `base_backup` of a retained incremental, return `409 BACKUP_BASE_IN_USE` and identify the dependent incremental backups. |
+| GET | `/api/{api_version}/server/{admin_path}/backup/{id}/download` | Server Admin | Download backup file. |
+| POST | `/api/{api_version}/server/{admin_path}/backup/restore` | Server Admin | Restore from backup; body includes `backup_file`, `password` when encrypted, and `scheduled_backup_password` when encrypted (see "Restore Password Handling"); validate before changing live files and never log either. |
+| POST | `/api/{api_version}/server/{admin_path}/backup/test` | Server Admin | Verify a backup without restoring it. The request accepts `backup_file`; omitting it tests the default restore set, while naming it tests only that archive. Encrypted backups require a password. |
+| GET | `/api/{api_version}/server/{admin_path}/backup/settings` | Server Admin | Read the backup settings ("Backup settings API contract"). |
+| PATCH | `/api/{api_version}/server/{admin_path}/backup/settings` | Server Admin | Update the backup settings (partial body; unknown key `400`, invalid value `422`; returns the full `settings`). |
+| GET | `/api/{api_version}/server/{admin_path}/logs` | Server Admin | List log files. |
+| GET | `/api/{api_version}/server/{admin_path}/logs/{type}` | Server Admin | Get newest-first log entries. Query `limit` (default 100, maximum 500), `cursor` (opaque next-page cursor), and `q` (case-insensitive literal substring over the rendered message and structured non-secret fields). |
+| GET | `/api/{api_version}/server/{admin_path}/logs/{type}/download` | Server Admin | Download log file. |
+| DELETE | `/api/{api_version}/server/{admin_path}/logs/{type}` | Server Admin | Truncate the log file (every type except `audit`; for `audit` it answers `403` with the code `FORBIDDEN`, because the audit log is append-only). |
+| GET | `/api/{api_version}/server/{admin_path}/{admin_username}/notifications` | Server Admin | Admin token. |
+| POST | `/api/{api_version}/server/{admin_path}/{admin_username}/notifications/{notification_id}/read` | Server Admin | Admin token. |
+| POST | `/api/{api_version}/server/{admin_path}/{admin_username}/notifications/read-all` | Server Admin | Admin token. |
+| GET | `/api/{api_version}/server/{admin_path}/{admin_username}/notifications/preferences` | Server Admin | Admin token. |
+| PATCH | `/api/{api_version}/server/{admin_path}/{admin_username}/notifications/preferences` | Server Admin | Admin token. |
+| DELETE | `/api/{api_version}/server/{admin_path}/{admin_username}/notifications` | Server Admin | Admin token. |
+| GET | `/api/{api_version}/server/{admin_path}/{admin_username}/notifications/ws` | Server Admin | Admin token (WebSocket upgrade). |
+| GET | `/api/{api_version}/users/notifications` | Authenticated user | User token. |
+| POST | `/api/{api_version}/users/notifications/{notification_id}/read` | Authenticated user | User token. |
+| POST | `/api/{api_version}/users/notifications/read-all` | Authenticated user | User token. |
+| GET | `/api/{api_version}/users/notifications/preferences` | Authenticated user | User token. |
+| PATCH | `/api/{api_version}/users/notifications/preferences` | Authenticated user | User token. |
+| DELETE | `/api/{api_version}/users/notifications` | Authenticated user | User token. |
+| GET | `/api/{api_version}/users/notifications/ws` | Authenticated user | User token (WebSocket upgrade). |
+| GET | `/api/{api_version}/{resource}` | Bearer token with route permission | List resources. |
+| GET | `/api/{api_version}/server/{admin_path}/network/i2p` | Server Admin | Get I2P status, config, and .b32.i2p address. |
+| PATCH | `/api/{api_version}/server/{admin_path}/network/i2p` | Server Admin | Update I2P settings (validates; toggles opt-in). |
+| POST | `/api/{api_version}/server/{admin_path}/network/i2p/validate` | Server Admin | Validate config without saving. |
+| POST | `/api/{api_version}/server/{admin_path}/network/i2p/regenerate` | Server Admin | Regenerate .b32.i2p address. |
+| POST | `/api/{api_version}/server/{admin_path}/network/i2p/restart` | Server Admin | Restart the I2P provider. |
+| GET | `/api/{api_version}/cli/binaries/{filename}` | Bearer token with route permission | None (public — CLIs are user-distributed) OR bearer if `cli.binary_download.require_auth: true` is set. |
+| GET | `/api/{api_version}/users/avatar` | Authenticated user | Get current user's avatar URL. |
+| POST | `/api/{api_version}/users/avatar` | Authenticated user | Upload new avatar. |
+| PATCH | `/api/{api_version}/users/avatar` | Authenticated user | Update avatar settings (`type`: `gravatar` or `upload`). |
+| DELETE | `/api/{api_version}/users/avatar` | Authenticated user | Reset to Gravatar. |
+| GET | `/api/{api_version}/orgs/{slug}/avatar` | Organization role; feature enabled | Get org's avatar URL. |
+| POST | `/api/{api_version}/orgs/{slug}/avatar` | Organization role; feature enabled | Upload org avatar. |
+| PATCH | `/api/{api_version}/orgs/{slug}/avatar` | Organization role; feature enabled | Update org avatar settings. |
+| DELETE | `/api/{api_version}/orgs/{slug}/avatar` | Organization role; feature enabled | Reset org to Gravatar. |
+| POST | `/api/{api_version}/server/reports/csp` | Public | `application/csp-report` (legacy) or `application/reports+json`. |
+| POST | `/api/{api_version}/server/reports/nel` | Public | `application/reports+json`. |
+| POST | `/api/{api_version}/server/reports/deprecation` | Public | `application/reports+json`. |
+| POST | `/api/{api_version}/server/reports/intervention` | Public | `application/reports+json`. |
+| POST | `/api/{api_version}/server/reports/crash` | Public | `application/reports+json`. |
+| POST | `/api/{api_version}/server/reports/error` | Public | `application/json`. |
+| POST | `/api/{api_version}/server/reports/default` | Public | `application/reports+json`. |
+| POST | `/api/{api_version}/server/auth/passkey/challenge` | Public login/credential flow or bearer token, as specified | Get WebAuthn challenge. |
+| POST | `/api/{api_version}/server/auth/passkey/verify` | Public login/credential flow or bearer token, as specified | Verify WebAuthn response. |
+| POST | `/api/{api_version}/server/auth/password/forgot` | Public login/credential flow or bearer token, as specified | Request password reset (sends email). |
+| POST | `/api/{api_version}/server/auth/password/reset` | Public login/credential flow or bearer token, as specified | JSON `{ "token": "…", "password": "…" }`; set a new password and consume the one-time reset token atomically; never put the reset token in the API URL. |
+| GET | `/api/{api_version}/server/auth/oidc/{provider}` | Public login/credential flow or bearer token, as specified | Begin OIDC login: returns `{ redirect_url, request_id }` for the native client to open in a system browser (see "OIDC API-mode flow"). |
+| POST | `/api/{api_version}/server/auth/oidc/{provider}/callback` | Public login/credential flow or bearer token, as specified | Exchange `request_id` (+ one-time `code`) for a session token once the browser callback has completed, mapping rules already applied; returns `202 pending` until then. |
+| POST | `/api/{api_version}/users/tokens` | Authenticated user | Create API token. |
+| GET | `/api/{api_version}/users/tokens/{token_id}` | Authenticated user | Get token details. |
+| DELETE | `/api/{api_version}/users/tokens/{token_id}` | Authenticated user | Revoke API token. |
+| POST | `/api/{api_version}/users/tokens/{token_id}/rotate` | Authenticated user | Rotate the token in place. The same token ID, name, scope, and expiry are kept; the old value stops working immediately and the new token value is returned once. |
+| POST | `/api/{api_version}/users/security/password` | Authenticated user | Change password. |
+| GET | `/api/{api_version}/users/security/sessions` | Authenticated user | List active sessions. |
+| DELETE | `/api/{api_version}/users/security/sessions/{session_id}` | Authenticated user | Revoke session. |
+| GET | `/api/{api_version}/users/security/2fa` | Authenticated user | Get 2FA status. |
+| POST | `/api/{api_version}/users/security/2fa/start` | Authenticated user | Start TOTP enrollment (body `current_password`; returns secret and QR payload; expires after 15 minutes). |
+| POST | `/api/{api_version}/users/security/2fa/verify` | Authenticated user | Verify pending TOTP code; returns one-time recovery keys plus `acknowledgement_id` and leaves TOTP pending acknowledgement. |
+| POST | `/api/{api_version}/users/security/recovery-keys/ack` | Authenticated user | Acknowledge with `{ "acknowledgement_id": "…", "acknowledged": true }`; activates only the credential bound to that one-time ID. |
+| POST | `/api/{api_version}/users/security/2fa/disable` | Authenticated user | Disable 2FA: body `current_password` and exactly one of `totp_code` or `recovery_key` (a used recovery key is consumed); `422` for both or neither. |
+| GET | `/api/{api_version}/users/security/recovery` | Authenticated user | Get recovery keys status. |
+| POST | `/api/{api_version}/users/security/recovery/regenerate` | Authenticated user | Regenerate recovery keys with `current_password` and one valid second factor: a TOTP code for a TOTP account, or a passkey assertion (`challenge_id` and `credential`) for a passkey-only account. |
+| GET | `/api/{api_version}/users/security/passkeys` | Authenticated user | List passkeys. |
+| POST | `/api/{api_version}/users/security/passkeys/registration/start` | Authenticated user | Start WebAuthn registration (current password required; returns options and server-side challenge ID). |
+| POST | `/api/{api_version}/users/security/passkeys/registration/complete` | Authenticated user | Complete WebAuthn registration; returns one-time recovery keys plus `acknowledgement_id` and leaves passkey pending acknowledgement. |
+| DELETE | `/api/{api_version}/users/security/passkeys/{passkey_id}` | Authenticated user | Remove passkey. |
+| PATCH | `/api/{api_version}/orgs/{slug}` | Organization role; feature enabled | Update organization. |
+| DELETE | `/api/{api_version}/orgs/{slug}` | Organization role; feature enabled | Delete organization. |
+| PATCH | `/api/{api_version}/orgs/{slug}/settings` | Organization role; feature enabled | Update org settings. |
+| GET | `/api/{api_version}/orgs/{slug}/tokens` | Organization role; feature enabled | List org API tokens. |
+| POST | `/api/{api_version}/orgs/{slug}/tokens` | Organization role; feature enabled | Create org API token. |
+| GET | `/api/{api_version}/orgs/{slug}/tokens/{token_id}` | Organization role; feature enabled | Get token details. |
+| DELETE | `/api/{api_version}/orgs/{slug}/tokens/{token_id}` | Organization role; feature enabled | Revoke token. |
+| POST | `/api/{api_version}/orgs/{slug}/tokens/{token_id}/rotate` | Organization role; feature enabled | Rotate an organization token (owner or admin): the same contract as the user-token rotation above, with the web form `POST /orgs/{slug}/tokens/{token_id}/rotate`. |
+| POST | `/api/{api_version}/orgs/{slug}/members` | Organization role; feature enabled | Add an existing active regular user. JSON body `{ "user_id": 123, "role": "member" }`; `user_id` is the numeric `users.id`, and omitted `role` uses the organization's `default_member_role`. |
+| GET | `/api/{api_version}/orgs/{slug}/members/{member_id}` | Organization role; feature enabled | Get member details. |
+| PATCH | `/api/{api_version}/orgs/{slug}/members/{member_id}` | Organization role; feature enabled | Update member role. |
+| DELETE | `/api/{api_version}/orgs/{slug}/members/{member_id}` | Organization role; feature enabled | Remove member. |
+| DELETE | `/api/{api_version}/orgs/{slug}/members/me` | Organization role; feature enabled | Leave the organization (`409 LAST_OWNER` for the last owner). |
+| DELETE | `/api/{api_version}/orgs/{slug}/security/sessions/{session_id}` | Organization role; feature enabled | End one member session (owner or admin; an admin cannot end an owner's session). |
+| POST | `/api/{api_version}/orgs/invite/accept/{token}` | Organization role; feature enabled | Accept an organization invitation (signed-in invited account). |
+| GET | `/api/{api_version}/orgs/{slug}/email` | Organization role; feature enabled | Read the organization email and its verification state (no request body; `200 { "email", "verified", "pending_email" }`). |
+| PUT | `/api/{api_version}/orgs/{slug}/email` | Organization role; feature enabled | Set the organization email (body `{ "email": "…" }`, or `{ "email": null }` to remove it; `202 pending_verification` for an address, `200 { "email": null }` for a removal). |
+| GET | `/api/{api_version}/orgs/{slug}/email/preferences` | Organization role; feature enabled | Read the organization notification preferences (no request body; `200` with the preference object). |
+| PUT | `/api/{api_version}/orgs/{slug}/email/preferences` | Organization role; feature enabled | Replace the organization notification preferences (body is the full preference object; `200` with the saved object). |
+| POST | `/api/{api_version}/orgs/{slug}/transfer` | Organization role; feature enabled | Transfer ownership to an existing member (owner only). |
+| GET | `/api/{api_version}/orgs/{slug}/invites` | Organization role; feature enabled | List pending invites. |
+| POST | `/api/{api_version}/orgs/{slug}/invites` | Organization role; feature enabled | Create invite. |
+| DELETE | `/api/{api_version}/orgs/{slug}/invites/{invite_id}` | Organization role; feature enabled | Revoke invite. |
+| GET | `/api/{api_version}/orgs/{slug}/security/audit/export/{export_id}` | Organization role; feature enabled | Download audit export. |
+| GET | `/api/{api_version}/orgs/{slug}/security/sessions` | Organization role; feature enabled | List org-wide sessions. |
+| GET | `/api/{api_version}/server/{admin_path}/roles` | Server Admin | List roles. |
+| POST | `/api/{api_version}/server/{admin_path}/roles` | Server Admin | Create role. |
+| GET | `/api/{api_version}/server/{admin_path}/roles/{id}` | Server Admin | Get role details. |
+| PATCH | `/api/{api_version}/server/{admin_path}/roles/{id}` | Server Admin | Update role. |
+| DELETE | `/api/{api_version}/server/{admin_path}/roles/{id}` | Server Admin | Delete role. |
+| GET | `/api/{api_version}/server/{admin_path}/users/invites` | Server Admin | List user invite codes. |
+| POST | `/api/{api_version}/server/{admin_path}/users/invites` | Server Admin | Create a single-use invite bound to the admin-selected username. Accepts `{ "username": "…", "expires_at": "RFC3339 timestamp or null" }` and returns the invite ID, code and bound username. |
+| GET | `/api/{api_version}/server/{admin_path}/users/invites/{id}` | Server Admin | Get invite details. |
+| DELETE | `/api/{api_version}/server/{admin_path}/users/invites/{id}` | Server Admin | Revoke invite. |
+| GET | `/api/{api_version}/server/{admin_path}/moderation/users` | Server Admin | List all users. |
+| POST | `/api/{api_version}/server/{admin_path}/moderation/users/{id}/disable` | Server Admin | Disable the identified user; no request body; idempotently set status to `disabled`, revoke all active sessions, and return `{ "id": "…", "status": "disabled" }`. |
+| POST | `/api/{api_version}/server/{admin_path}/moderation/users/{id}/enable` | Server Admin | Enable the identified user; no request body; idempotently set status to `active` unless email verification is pending, and return `{ "id": "…", "status": "active|pending_verification" }`. |
+| POST | `/api/{api_version}/server/{admin_path}/moderation/users/{id}/sessions/revoke` | Server Admin | End every session of the identified user; `200` with `{ "revoked": n }`. |
+| PUT | `/api/{api_version}/server/{admin_path}/moderation/users/{id}/role` | Server Admin | Assign an existing role: `{ "role": "name" }`; audit `user.role_changed`. |
+| POST | `/api/{api_version}/server/{admin_path}/moderation/users/{id}/password-reset` | Server Admin | Send the user a password reset link: `{ "reason": "…" }` (10–500 characters); `202 { "sent": true }`; never returns the link or a password; audit `user.password_reset_sent` ("Moderation actions"). |
+| GET | `/api/{api_version}/server/{admin_path}/moderation/orgs` | Server Admin | List all organizations. |
+| GET | `/api/{api_version}/server/{admin_path}/moderation/orgs/{slug}` | Server Admin | Get organization details. |
+| DELETE | `/api/{api_version}/server/{admin_path}/moderation/orgs/{slug}` | Server Admin | Delete organization. |
+| POST | `/api/{api_version}/server/{admin_path}/moderation/orgs/{slug}/disable` | Server Admin | Disable organization. |
+| POST | `/api/{api_version}/server/{admin_path}/moderation/orgs/{slug}/enable` | Server Admin | Enable organization. |
+| POST | `/api/{api_version}/server/{admin_path}/moderation/orgs` | Server Admin | Create an organization (admin creation, every creation mode except `disabled`). |
+| GET | `/api/{api_version}/server/{admin_path}/moderation/orgs/invites` | Server Admin | List the creation codes (never the code itself). |
+| POST | `/api/{api_version}/server/{admin_path}/moderation/orgs/invites` | Server Admin | Issue a creation code for the `invite` mode. |
+| DELETE | `/api/{api_version}/server/{admin_path}/moderation/orgs/invites/{invite_id}` | Server Admin | Revoke a creation code. |
+| POST | `/api/{api_version}/server/{admin_path}/nodes/tokens` | Server Admin | Generate join token. |
+| POST | `/api/{api_version}/server/{admin_path}/nodes/join` | Server Admin | Join cluster with token. |
+| POST | `/api/{api_version}/server/{admin_path}/nodes/leave` | Server Admin | Remove this node from cluster. |
+| GET | `/api/{api_version}/server/{admin_path}/nodes/{node}` | Server Admin | Get node details. |
+| GET | `/api/{api_version}/server/{admin_path}/nodes/settings` | Server Admin | Get node identity settings. |
+| PATCH | `/api/{api_version}/server/{admin_path}/nodes/settings` | Server Admin | Update node identity. |
+| PUT | `/api/{api_version}/server/{admin_path}/nodes/api-key` | Server Admin | Set or replace the cluster API key ("Automated Join"). |
+| DELETE | `/api/{api_version}/server/{admin_path}/nodes/api-key` | Server Admin | Remove the cluster API key. |
+| GET | `/api/{api_version}/server/cluster/identity` | Bearer token with route permission | This node's identity for an automated join; answers only the cluster API key ("Automated Join"). |
+| GET | `/api/{api_version}/users/{username}` | Authenticated user | None. |
+| GET | `/api/{api_version}/users/{username}/repos` | Authenticated user | None. |
+| GET | `/api/{api_version}/users/{username}/followers` | Authenticated user | None. |
+| GET | `/api/{api_version}/users/{username}/following` | Authenticated user | None. |
+| GET | `/api/{api_version}/orgs/{slug}/repos` | Organization role; feature enabled | None*. |
+| GET | `/api/{api_version}/orgs/{slug}/teams` | Organization role; feature enabled | Member. |
+| GET | `/api/{api_version}/users/domains` | Authenticated user | List user's domains. |
+| POST | `/api/{api_version}/users/domains` | Authenticated user | Add new domain. |
+| GET | `/api/{api_version}/users/domains/{domain}` | Authenticated user | Get domain details. |
+| DELETE | `/api/{api_version}/users/domains/{domain}` | Authenticated user | Remove domain. |
+| POST | `/api/{api_version}/users/domains/{domain}/verify` | Authenticated user | Trigger verification. |
+| GET | `/api/{api_version}/users/domains/{domain}/dns` | Authenticated user | Get DNS records to configure. |
+| GET | `/api/{api_version}/users/domains/{domain}/ssl` | Authenticated user | Get SSL status. |
+| POST | `/api/{api_version}/users/domains/{domain}/ssl` | Authenticated user | Configure SSL (provider + credentials). |
+| POST | `/api/{api_version}/users/domains/{domain}/ssl/renew` | Authenticated user | Force SSL renewal. |
+| GET | `/api/{api_version}/orgs/{slug}/domains` | Organization role; feature enabled | Org owner/admin. |
+| POST | `/api/{api_version}/orgs/{slug}/domains` | Organization role; feature enabled | Org owner/admin. |
+| GET | `/api/{api_version}/orgs/{slug}/domains/{domain}` | Organization role; feature enabled | Org owner/admin. |
+| DELETE | `/api/{api_version}/orgs/{slug}/domains/{domain}` | Organization role; feature enabled | Org owner/admin. |
+| POST | `/api/{api_version}/orgs/{slug}/domains/{domain}/verify` | Organization role; feature enabled | Org owner/admin. |
+| GET | `/api/{api_version}/orgs/{slug}/domains/{domain}/dns` | Organization role; feature enabled | Org owner/admin. |
+| GET | `/api/{api_version}/orgs/{slug}/domains/{domain}/ssl` | Organization role; feature enabled | Org owner/admin. |
+| POST | `/api/{api_version}/orgs/{slug}/domains/{domain}/ssl` | Organization role; feature enabled | Org owner/admin. |
+| POST | `/api/{api_version}/orgs/{slug}/domains/{domain}/ssl/renew` | Organization role; feature enabled | Org owner/admin. |
+| GET | `/api/{api_version}/server/{admin_path}/domains` | Server Admin | List all domains (paginated). |
+| GET | `/api/{api_version}/server/{admin_path}/domains/{domain}` | Server Admin | Get any domain details. |
+| DELETE | `/api/{api_version}/server/{admin_path}/domains/{domain}` | Server Admin | Force delete any domain. |
+| POST | `/api/{api_version}/server/{admin_path}/domains/{domain}/suspend` | Server Admin | Suspend domain. |
+| POST | `/api/{api_version}/server/{admin_path}/domains/{domain}/unsuspend` | Server Admin | Unsuspend domain. |
+| POST | `/api/{api_version}/server/{admin_path}/domains/{domain}/ssl/renew` | Server Admin | Force SSL renewal. |

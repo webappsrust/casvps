@@ -4,6 +4,8 @@
 [![Release](https://img.shields.io/github/v/release/webappsrust/casvps)](https://github.com/webappsrust/casvps/releases)
 [![License](https://img.shields.io/github/license/webappsrust/casvps)](LICENSE.md)
 
+## About
+
 CasVPS is a Linux-hosted virtualization management platform for homelabs and
 larger server environments. It provides a browser interface and API for
 managing virtual machines, containers, storage, networking, and the hosts that
@@ -58,7 +60,8 @@ casvps-cli --help
 ```
 
 See the [client guide](docs/cli.md) for installation, server discovery,
-configuration, authentication, and command usage.
+configuration, authentication, and command usage. Client settings use each
+platform's per-user configuration, data, cache, and log directories.
 
 ## Configuration
 
@@ -77,8 +80,8 @@ manage workloads, storage, networks, monitoring, and server administration.
 The documented Proxmox VE compatibility surface is rooted at `/api2/json`.
 
 ```bash
-curl --fail --silent --show-error https://YOUR_SERVER/server/healthz
-curl --fail --silent --show-error https://YOUR_SERVER/api/v1/server/healthz
+curl -q -LSsf https://YOUR_SERVER/server/healthz
+curl -q -LSsf https://YOUR_SERVER/api/v1/server/healthz
 ```
 
 Replace `YOUR_SERVER` with the server address. The browser API documentation is
@@ -110,10 +113,24 @@ caches in a project-scoped temporary directory. Read
 
 ## Disclaimer
 
-CasVPS is provided "as is" without warranty of any kind. Review the software
-and its security controls before using it to manage production workloads.
-Virtualization management can affect host availability and guest data; maintain
-independent backups and restrict access to trusted administrators.
+This software is provided "as is" without warranty of any kind. Use it at your
+own risk.
+
+- **No warranty:** The authors are not responsible for damages, data loss, or
+  other issues arising from use of this software.
+- **Not professional advice:** This software does not provide legal, financial,
+  medical, or other professional advice.
+- **Third-party services:** External APIs and services are subject to their own
+  terms of service.
+- **Security:** The project follows security practices, but no software is
+  guaranteed to be free of vulnerabilities.
+- **Production use:** Evaluate the software thoroughly before deploying it in
+  production. Virtualization management can affect host availability and guest
+  data; maintain independent backups and restrict access to trusted
+  administrators.
+
+By using this software, you acknowledge that you have read and understood this
+disclaimer.
 
 ## License
 

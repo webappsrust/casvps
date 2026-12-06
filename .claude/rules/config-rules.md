@@ -1,5 +1,23 @@
-# Configuration, Application Modes, Server Configuration (AI.md PART 5, 6, 12)
+# Configuration Rules (PART 5, 6, 12)
 
-This file is a navigation aid only. AI.md is the implementation source of truth.
-Read all relevant requirements in AI.md PART 5, 6, 12 before changing configuration, application modes, server configuration.
-Follow SPEC.md overrides where present, then AI.md, then IDEA.md product behavior.
+⚠️ **These rules are NON-NEGOTIABLE. Violations are bugs.** ⚠️
+
+## CRITICAL - NEVER DO
+
+- Never invent configuration keys, defaults, modes, or environment-variable behavior.
+- Never expose secrets in logs, command output, generated config, or documentation examples.
+- Never treat development or test behavior as production behavior without explicit specification.
+
+## CRITICAL - ALWAYS DO
+
+- Parse and validate configuration using the specified typed schema and preserve documented defaults.
+- Keep configuration loading, precedence, paths, live reload, and mode behavior consistent with AI.md.
+- Document every supported setting and environment variable where the spec requires it.
+
+## Key rules
+
+- YAML is the server configuration format; invalid values must fail with actionable errors.
+- Production, development, and test modes each follow their specified startup and safety behavior.
+- Project-specific configuration belongs in the documented namespace; do not add aliases without specification.
+
+For complete details, see AI.md PART 5, 6, 12.

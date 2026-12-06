@@ -3,6 +3,22 @@
 `casvps-cli` is the companion client for CasVPS. It talks to the versioned
 HTTP API and uses the API's permission checks for every operation.
 
+## Downloads
+
+Release assets are published for these client platforms:
+
+| Platform | Release asset |
+| --- | --- |
+| Linux x86_64 | `casvps-cli-linux-amd64` |
+| Linux aarch64 | `casvps-cli-linux-arm64` |
+| macOS x86_64 | `casvps-cli-darwin-amd64` |
+| macOS Apple Silicon | `casvps-cli-darwin-arm64` |
+| Windows x86_64 | `casvps-cli-windows-amd64.exe` |
+| Windows ARM64 | `casvps-cli-windows-arm64.exe` |
+| FreeBSD x86_64 | `casvps-cli-freebsd-amd64` |
+
+Download the matching asset from [CasVPS Releases](https://github.com/webappsrust/casvps/releases). The release also includes checksums; verify the downloaded binary before installing it. The [installation guide](installation.md#companion-cli) covers first-run setup.
+
 ## Connect
 
 The client verifies each server with `GET /api/autodiscover` and accepts it
@@ -27,16 +43,23 @@ casvps-cli --config staging vms
 CASVPS_SERVER_PRIMARY=https://casvps.example.test casvps-cli status
 ```
 
-Use `--token TOKEN`, `--token-file FILE`, `CASVPS_TOKEN`, `TOKEN`, saved
-`auth.token`, `auth.token_file`, or the default `token` file. Tokens from
-environment variables are never persisted. Configuration and token files
+Token sources, in priority order, are `--token`, `--token-file`,
+`CASVPS_TOKEN`, `auth.token` in the selected configuration, and the default
+`token` file in the CLI configuration directory. The generic `TOKEN`
+environment variable is not a credential source. Tokens from environment
+variables are never persisted. Configuration and token files
 created by the CLI have owner-only permissions on Unix; the client refuses to
-read a Unix credential file when group or other permissions are present.
+read a Unix credential file when group or other permissions are present. On
+Windows, the client restricts credential ACLs to the current user, SYSTEM, and
+Administrators and refuses access granted to other principals.
 
-The default configuration is
-`~/.config/webappsrust/casvps/cli.yml` on Unix and
-`%APPDATA%\webappsrust\casvps\cli.yml` on Windows. Named profiles resolve
-inside the same directory. An absolute custom config path must already exist
+The default configuration is `~/.config/webappsrust/casvps/cli.yml` on Linux
+and BSD, `~/Library/Application Support/webappsrust/casvps/cli.yml` on macOS,
+and `%APPDATA%\webappsrust\casvps\cli.yml` on Windows. The CLI stores data
+beside its config on macOS, under `~/.local/share/webappsrust/casvps/` on Linux
+and BSD, and under `%LOCALAPPDATA%\webappsrust\casvps\` on Windows. Cache and
+log files use the platform cache and log directories. Named profiles resolve
+inside the config directory. An absolute custom config path must already exist
 and is read-only to the client.
 
 ## Commands
@@ -72,8 +95,14 @@ connection or server error tries configured cluster nodes in order; an
 authorization or other client error is returned without failover. A revoked
 or expired token is cleared from the active config and default token file.
 
-`login` prompts for a token without echoing it, checks it with the server, and
-saves it to the selected user configuration. On the first interactive run,
+`login` supports local credentials and LDAP, OIDC, or SAML providers. External
+providers open the system browser, poll the server's one-time exchange route,
+and wait for any first-login username confirmation to finish there. The CLI
+handles a server 2FA challenge and asks before saving the resulting token.
+Use `--token` or `--token-file` with `login` to validate an existing token.
+At the provider prompt, choose `ldap`, `oidc`, or `saml`; the native GUI login
+screen accepts the same provider IDs as `ldap:id`, `oidc:id`, or `saml:id`.
+On the first interactive run,
 the client asks for a server URL, optional token, and whether to save it. When
 the `gui` feature is built and a local display is available, no-argument
 startup opens the native GUI; remote sessions use the terminal interface.
@@ -81,10 +110,19 @@ Otherwise a terminal starts the TUI. `TERM=dumb` selects plain command mode.
 In a noninteractive run with no configured server, provide `--server` or set
 `server.primary` in `cli.yml`.
 
-The TUI and native GUI expose the same API request screen as `request`, so
-routes not listed in the quick menu remain available by entering their
-documented `/api/` or `/api2/json/` path. Destructive requests require an
-interactive confirmation; `--force` confirms them for scripts.
+The native setup form includes a connection test, hidden optional token input,
+configuration and default-server choices, and a per-user automatic-startup
+checkbox. Linux writes an XDG Autostart entry, macOS writes a LaunchAgent, and
+Windows writes the current user's Run key. The entry launches the absolute
+binary path without arguments, so normal display detection runs at login.
+
+The first menu section in both the TUI and native GUI has one view for each
+CLI subcommand: login, discovery, status, VM/container/network/storage/alert
+lists, get/create/update/delete, and arbitrary API request. Resource commands
+open an editable request with their HTTP method preselected. Additional route
+menus cover common administration and monitoring endpoints; any documented
+`/api/` or `/api2/json/` path can be entered manually. Destructive requests
+require an interactive confirmation; `--force` confirms them for scripts.
 
 The CLI checks the server's published binary version during each invocation.
 Interactive runs prompt before installing an available update; noninteractive

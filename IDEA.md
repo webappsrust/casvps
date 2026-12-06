@@ -18,6 +18,8 @@ resource_label_plural: workloads
 
 ### Product scope & non-goals
 
+Component: agent
+
 CasVPS manages virtualization hosts and the resources running on them. Its intended users are homelab administrators and operators of larger server environments who need one place to provision and operate virtual machines, containers, and their supporting infrastructure.
 
 The product scope includes:
@@ -39,6 +41,25 @@ The product scope includes:
 CasVPS is a virtualization management product. It does not promise that every optional enterprise integration or compliance profile is enabled in every deployment. It does not provide public cloud hosting, a general-purpose application marketplace, or a managed service operated on behalf of customers.
 
 The CasVPS server runs on Linux virtualization hosts only. Windows and macOS are guest operating systems where licensing and platform requirements permit; they are not supported server hosts.
+
+### Agent
+
+CasVPS requires a companion agent on each managed virtualization host that is not the server's own host. The agent reports host health and metrics and executes the bounded server-authorized workload operations below; the server does not open remote shells or run commands directly on those hosts. The server's local-host operations continue to use its own virtualization integrations without an agent.
+
+Server-to-agent instruction types use AI.md's signed, declarative envelope. The closed project type set and exact `body` schemas are:
+
+| Type | Body schema | Effect |
+|------|-------------|--------|
+| `host_metrics` | `{"interval_seconds": integer}`; 15–300 inclusive | Set the agent's host-metric collection interval. |
+| `workload_lifecycle` | `{"kind":"vm"|"container","id":"UUID","action":"start"|"stop"|"restart"}` | Perform one lifecycle operation on the identified workload assigned to this host. |
+
+No other instruction type or body field is accepted. The agent never accepts create, update, delete, storage, network, migration, arbitrary file, or shell operations over this channel. A workload ID must belong to the receiving host; an unknown or foreign workload is rejected and audited without an operation.
+
+`agent_privileges: root`. The host agent needs root privileges to inspect host resources and control the hypervisor, virtual machines, containers, storage, and host networking. The agent performs its startup identity, directory, configuration, and listener checks first, then retains root only for those declared host-management operations.
+
+### Security decisions & exceptions
+
+- The host agent retains root privileges after startup so it can collect host metrics and perform only the `workload_lifecycle` operations defined in the Agent section. Its authenticated instruction channel accepts only the declared signed instruction types and bodies; it does not expose a remote shell or accept arbitrary commands.
 
 #### Network protocol behavior
 
@@ -71,10 +92,234 @@ Compose production and development files publish DNS UDP/TCP 53, DoT TCP 853, DH
 
 ### Page routes
 
-Every mutation below is a plain `application/x-www-form-urlencoded` HTML form protected by the frontend CSRF token. Successful actions return `303` to the owning page. The paired API route is a separate JSON endpoint and does not handle browser form submissions.
+Every POST below is a plain `application/x-www-form-urlencoded` HTML form protected by the frontend CSRF token. Mutations redirect to their owning page unless the response must disclose a one-use activation link or token, or finish account activation. The paired API route is a separate JSON endpoint and does not handle browser form submissions.
 
 | Method | Path | Page/action | Fields | Paired API route |
 |--------|------|-------------|--------|------------------|
+| GET | `/` | CasVPS homepage | None | N/A |
+| GET | `/server` | Redirect to About | None | N/A |
+| GET | `/server/auth/login` | Sign in with a user account or server token | None | N/A |
+| POST | `/server/auth/login` | Create a browser session | `username`, `password`, optional `realm` or `server_token` | `POST /api/{api_version}/server/auth/login` |
+| GET | `/server/auth/external/username` | Confirm a unique username for a newly authenticated external administrator | `request_id` on first entry; subsequent rendering is bound to the HttpOnly pre-auth cookie | N/A |
+| POST | `/server/auth/external/username` | Finish external administrator onboarding and show the one-time exchange code | `request_id`, `username` (plus CSRF token and submit ID) | N/A |
+| GET | `/server/auth/invite/server/{token}` | Validate an administrator invitation and render account setup | None | `GET /api/{api_version}/server/auth/invite/server/{token}` |
+| POST | `/server/auth/invite/server/{token}` | Complete administrator invitation signup | `username`, `email`, `password`, `confirm_password` | `POST /api/{api_version}/server/auth/invite/server/{token}` |
+| POST | `/server/auth/logout` | End the current browser session | None besides CSRF and submit ID | `POST /api/{api_version}/server/auth/logout` |
+| GET | `/server/about` | About CasVPS | None | `GET /api/{api_version}/server/about` |
+| GET | `/server/privacy` | Privacy information | None | `GET /api/{api_version}/server/privacy` |
+| GET | `/server/terms` | Terms of service | None | `GET /api/{api_version}/server/terms` |
+| GET | `/server/dpo` | Data protection contact | None | `GET /api/{api_version}/server/dpo` |
+| GET | `/server/security` | Security overview rendered from the live security contact and encryption metadata; offers only the published vulnerability, abuse, DMCA, and privacy entry points | None | `GET /api/{api_version}/server/security` |
+| GET | `/server/security/policy` | Public disclosure policy with scope, exclusions, coordinated disclosure, and safe-harbor terms | None | `GET /api/{api_version}/server/security/policy` |
+| GET | `/server/security/thanks` | Public acknowledgments for visible opted-in researchers, newest first | None | `GET /api/{api_version}/server/security/thanks` |
+| GET | `/server/{admin_path}/security/policy` | Read and edit the public disclosure policy Markdown | None | `GET /api/{api_version}/server/{admin_path}/security/policy` |
+| POST | `/server/{admin_path}/security/policy` | Save the public disclosure policy Markdown | `policy` (plain Markdown, 1–20,000 characters) | `PATCH /api/{api_version}/server/{admin_path}/security/policy` |
+| POST | `/server/{admin_path}/security/policy` | Restore the built-in disclosure policy | `action=reset` | `POST /api/{api_version}/server/{admin_path}/security/policy/reset` |
+| GET | `/server/contact` | Noindex report chooser or one type-specific form; valid `security_id` selects the security-report form, while `type` selects `abuse`, `dmca`, or `privacy` | Query `security_id` or `type` | `GET /api/{api_version}/server/contact` |
+| POST | `/server/contact` | Validate and review the selected report, then confirm or edit it; submissions use the API's signed two-step flow and origin check | Type-specific fields from the contact descriptor, CAPTCHA proof, `website`, `form_token`; confirm repeats fields with `step=confirm`, `review_token`, `confirmed=true`; edit uses `step=edit` | `POST /api/{api_version}/server/contact` |
+| GET | `/server/docs/swagger` | API reference | None | N/A |
+| GET | `/server/docs/graphql` | GraphQL endpoint information | None | N/A |
+| GET | `/server/preferences` | Browser theme and language preferences | None | N/A |
+| POST | `/server/preferences` | Save guest theme, language, consent, and CCPA preferences or reset this browser | `theme`, `lang`, `consent_form`, optional `consent_preferences`, `consent_analytics`, `ccpa_opt_out`, or `action=reset` | `POST /api/{api_version}/server/preferences` |
+| GET | `/server/preferences/sync` | Export current guest preferences and render the import form | None | `GET /api/{api_version}/server/preferences/sync` |
+| POST | `/server/preferences/sync` | Import a guest preference code or link | `code` | N/A |
+| GET | `/server/preferences/sync/import` | Apply guest preferences from a share link when consent permits | `theme`, `lang`, and documented app preference cookies | `GET /api/{api_version}/server/preferences/sync/import` |
+| POST | `/server/consent` | Save the cookie banner choice | `choice` (`accept`, `decline`, `save`), optional `consent_preferences`, `consent_analytics` | N/A |
+| POST | `/server/ccpa` | Save the CCPA sale and sharing opt-out | Optional `ccpa_opt_out` checkbox | N/A |
+| GET | `/server/help` | Help hub | None | N/A |
+| GET | `/server/help/mcp` | Machine interface connection guide | None | N/A |
+| GET | `/server/healthz` | Public server health page | None | `GET /api/{api_version}/server/healthz` |
+| GET | `/users` | Current user's profile | None | `GET /api/{api_version}/users/me` |
+| GET | `/users/settings` | Current user's account settings | None | `GET /api/{api_version}/users/settings` |
+| GET | `/users/settings/privacy` | Current user's privacy settings | None | `GET /api/{api_version}/users/settings/privacy` |
+| GET | `/users/data/export` | Current user's privacy data export and deletion requests | None | `GET /api/{api_version}/users/data/requests/{request_id}` |
+| POST | `/users/data/export` | Request an encrypted personal data export | `current_password` and required second factor | `POST /api/{api_version}/users/data/export` |
+| GET | `/users/data/export/{export_id}` | Download a ready personal data export | None | `GET /api/{api_version}/users/data/export/{export_id}` |
+| GET | `/users/data/requests/{request_id}` | Read the current user's privacy request state | None | `GET /api/{api_version}/users/data/requests/{request_id}` |
+| POST | `/users/data/delete` | Request account deletion after a cooling-off period | `current_password`, required second factor, `confirm=true` | `POST /api/{api_version}/users/data/delete` |
+| POST | `/users/data/delete/{request_id}/cancel` | Cancel a queued account deletion | `current_password` and required second factor | `POST /api/{api_version}/users/data/delete/{request_id}/cancel` |
+| GET | `/users/data/requests/{request_id}/status` | Enter the one-time status capability after account deletion | None | N/A |
+| POST | `/users/data/requests/{request_id}/status` | Consume the status capability and show the terminal result once | `status_capability` | N/A |
+| GET | `/users/consents` | Review current account consent choices and append-only history | None | `GET /api/{api_version}/users/consents` |
+| POST | `/users/consents` | Append updated account consent choices to history | Optional `preferences`, `analytics` checkboxes | `PATCH /api/{api_version}/users/consents` |
+| POST | `/users/consents/import` | Import this browser's current cookie consent snapshot | `cookie_consent` (hidden form value) | `POST /api/{api_version}/users/consents/import` |
+| GET | `/users/consents` | Current user's consent settings and append-only history | None | `GET /api/{api_version}/users/consents` |
+| POST | `/users/consents` | Update account consent preferences | Optional `preferences`, `analytics` checkboxes | `PATCH /api/{api_version}/users/consents` |
+| GET | `/users/settings/email` | Account and notification email settings | None | N/A |
+| POST | `/users/settings/email/account` | Change account email and send verification link | `email`, `current_password`, and when enabled `totp_code` | N/A |
+| POST | `/users/settings/email/notification` | Set notification email and send verification link | `email`, `current_password` | N/A |
+| POST | `/users/settings/email/notification/remove` | Remove notification email | No fields besides CSRF token and submit ID | N/A |
+| POST | `/users/settings/email/use-account` | Use account email for notifications | Optional `use_account_email` checkbox | N/A |
+| GET | `/server/auth/verify/{token}` | Validate a pending email change without applying it | None | `GET /api/{api_version}/server/auth/verify/{token}` |
+| POST | `/server/auth/verify/{token}` | Apply a pending email change after mailbox confirmation | No fields besides CSRF token and submit ID | `POST /api/{api_version}/server/auth/verify/{token}` |
+| GET | `/users/settings/appearance` | Current user's appearance settings | None | `GET /api/{api_version}/users/settings/appearance` |
+| GET | `/users/security` | Current user's security settings hub | None | N/A |
+| GET | `/users/security/sessions` | Current user's active sessions | None | `GET /api/{api_version}/users/security/sessions` |
+| POST | `/users/security/sessions/{session_id}/revoke` | Revoke one of the current user's sessions | No fields besides CSRF token and submit ID | `DELETE /api/{api_version}/users/security/sessions/{session_id}` |
+| GET | `/users/security/password` | Change current user's password | None | `N/A` |
+| POST | `/users/security/password` | Change current user's password | `current_password`, `new_password`, `confirm_password` | `POST /api/{api_version}/users/security/password` |
+| GET | `/users/security/2fa` | Review and configure authenticator-based two-factor authentication | None | `GET /api/{api_version}/users/security/2fa` |
+| POST | `/users/security/2fa/start` | Start TOTP enrollment | `current_password` | `POST /api/{api_version}/users/security/2fa/start` |
+| POST | `/users/security/2fa/verify` | Verify the pending authenticator code and show recovery keys once | `code` | `POST /api/{api_version}/users/security/2fa/verify` |
+| POST | `/users/security/2fa/disable` | Disable two-factor authentication | `current_password` and exactly one of `totp_code` or `recovery_key` | `POST /api/{api_version}/users/security/2fa/disable` |
+| GET | `/users/security/recovery` | Review and regenerate recovery keys | None | `GET /api/{api_version}/users/security/recovery` |
+| POST | `/users/security/recovery/regenerate` | Regenerate recovery keys and show them once | `current_password` and required second factor | `POST /api/{api_version}/users/security/recovery/regenerate` |
+| POST | `/users/security/recovery-keys/ack` | Acknowledge saving newly issued recovery keys | `acknowledgement_id`, `acknowledged=true` | `POST /api/{api_version}/users/security/recovery-keys/ack` |
+| GET | `/users/security/passkeys` | Review and manage account passkeys | None | `GET /api/{api_version}/users/security/passkeys` |
+| POST | `/users/security/passkeys/registration/start` | Start passkey registration | `current_password` | `POST /api/{api_version}/users/security/passkeys/registration/start` |
+| POST | `/users/security/passkeys/registration/complete` | Complete passkey registration and show recovery keys once | `challenge_id`, `credential`, `name` | `POST /api/{api_version}/users/security/passkeys/registration/complete` |
+| POST | `/users/security/passkeys/{passkey_id}/revoke` | Revoke one of the current user's passkeys | `current_password` | `DELETE /api/{api_version}/users/security/passkeys/{passkey_id}` |
+| GET | `/users/tokens` | Current user's API token list | None | `GET /api/{api_version}/users/tokens` |
+| GET | `/vms` | Visible virtual machines and workload forms | None | `GET /api/{api_version}/vms` |
+| GET | `/containers` | Visible containers and workload forms | None | `GET /api/{api_version}/containers` |
+| GET | `/storage` | Visible storage resources and forms | None | `GET /api/{api_version}/storage` |
+| GET | `/server/{admin_path}` | Admin dashboard | None | `GET /api/{api_version}/server/{admin_path}/system/status` |
+| GET | `/server/{admin_path}/system` | Server health and status | None | `GET /api/{api_version}/server/{admin_path}/system/status` |
+| GET | `/server/{admin_path}/system/config` | Current non-secret server configuration | None | `GET /api/{api_version}/server/{admin_path}/system/config` |
+| GET | `/server/{admin_path}/settings` | Server settings overview | None | `GET /api/{api_version}/server/{admin_path}/system/config` |
+| POST | `/server/{admin_path}/settings` | Save server settings and self-healing retry pacing | `port`, `fqdn`, `address`, `mode`, `daemonize`, `pidfile`, `self_healing_retry_interval` (1–86400 seconds), `self_healing_max_attempts` (0 for unlimited) | `PUT /api/{api_version}/server/{admin_path}/system/config` |
+| GET | `/server/{admin_path}/branding` | Current branding and theme values | None | N/A |
+| GET | `/server/{admin_path}/seo` | Search and social metadata settings | None | `GET /api/{api_version}/server/{admin_path}/seo` |
+| POST | `/server/{admin_path}/seo` | Save search and social metadata | `keywords`, `author`, `og_image`, `twitter_handle`, `title_separator`, `canonical`, `meta_tags`, `noindex`, OpenGraph and Twitter fields | `PATCH /api/{api_version}/server/{admin_path}/seo` |
+| GET | `/server/{admin_path}/security/settings` | Security policy configuration | None | `GET /api/{api_version}/server/{admin_path}/security/settings` |
+| POST | `/server/{admin_path}/security/settings` | Save rate limits, lockout, IP blocking, and browser policy settings | Per-class rate limits, CORS/CSP/HSTS, lockout, IP block, and admin path fields | `PATCH /api/{api_version}/server/{admin_path}/security/settings` |
+| GET | `/server/{admin_path}/security/ratelimit` | View read, write, and health request limits | None | `GET /api/{api_version}/server/{admin_path}/security/ratelimit` |
+| POST | `/server/{admin_path}/security/ratelimit` | Save per-class request limits and windows | `rate_limit_read_requests`, `rate_limit_read_window`, `rate_limit_write_requests`, `rate_limit_write_window`, `rate_limit_health_requests`, `rate_limit_health_window` | `PATCH /api/{api_version}/server/{admin_path}/security/ratelimit` |
+| GET | `/server/{admin_path}/ssl` | TLS settings, certificate inventory, source, expiry, and renewal state | None | `GET /api/{api_version}/server/{admin_path}/ssl` and `/ssl/dns-credentials` |
+| POST | `/server/{admin_path}/ssl` | Save TLS listener and Let's Encrypt settings; show restart requirement when listener enablement changes | `ssl_enabled`, `letsencrypt_enabled`, `letsencrypt_email`, `challenge`, `dns_provider`, newline- or comma-separated `domains`, `letsencrypt_staging`, `current_password`, optional `totp_code` or `recovery_key`, `reason` | `PATCH /api/{api_version}/server/{admin_path}/ssl` |
+| POST | `/server/{admin_path}/ssl/renew` | Force renewal of an app-managed Let's Encrypt certificate | `domain`, `current_password`, optional `totp_code` or `recovery_key`, `reason` | `POST /api/{api_version}/server/{admin_path}/ssl/renew` |
+| POST | `/server/{admin_path}/ssl/dns-credentials` | Set or clear DNS-01 credentials without displaying stored values | Existing `credential_{variable}` write-only fields, `remove_{variable}`, optional `credential_name`/`credential_value`, `clear`, `current_password`, optional `totp_code` or `recovery_key`, `reason` | `PATCH /api/{api_version}/server/{admin_path}/ssl/dns-credentials` |
+| GET | `/server/{admin_path}/scheduler` | Scheduled task run-state inventory | None | N/A |
+| GET | `/server/{admin_path}/scheduler/{id}` | Scheduled task details and recent run history | None | N/A |
+| POST | `/server/{admin_path}/scheduler/{id}` | Change a scheduled task's frequency | `schedule` (preset or cron expression) | `PATCH /api/{api_version}/server/{admin_path}/scheduler/{id}` |
+| POST | `/server/{admin_path}/scheduler/{id}/run` | Request a one-time task run | No fields besides CSRF token and submit ID | `POST /api/{api_version}/server/{admin_path}/scheduler/{id}/run` |
+| POST | `/server/{admin_path}/scheduler/{id}/enable` | Enable an eligible scheduled task | No fields besides CSRF token and submit ID | `POST /api/{api_version}/server/{admin_path}/scheduler/{id}/enable` |
+| POST | `/server/{admin_path}/scheduler/{id}/disable` | Disable an eligible scheduled task | No fields besides CSRF token and submit ID | `POST /api/{api_version}/server/{admin_path}/scheduler/{id}/disable` |
+| GET | `/server/{admin_path}/admins` | Signed-in administrator account and aggregate administrator count | None | `GET /api/{api_version}/server/{admin_path}/admins/count` |
+| GET | `/server/{admin_path}/admins/invite` | Create invitations and review only invitations created by the signed-in administrator | None | `GET /api/{api_version}/server/{admin_path}/admins/invites` |
+| POST | `/server/{admin_path}/admins/invite` | Create an administrator invitation and show its one-time URL | Optional `expires_at` (RFC 3339 UTC), `max_uses` (default 1; 1–100 or 0 for explicit unlimited use) | `POST /api/{api_version}/server/{admin_path}/admins/invite` |
+| POST | `/server/{admin_path}/admins/invites/{id}/revoke` | Revoke an invitation created by the signed-in administrator | No fields besides CSRF token and submit ID | `DELETE /api/{api_version}/server/{admin_path}/admins/invites/{id}` |
+| POST | `/server/{admin_path}/admins/{username}/disable` | Disable a currently signed-in administrator account | `reason` (10–500 characters) | `POST /api/{api_version}/server/{admin_path}/admins/{username}/disable` |
+| POST | `/server/{admin_path}/admins/{username}/enable` | Re-enable a known administrator account | `reason` (10–500 characters) | `POST /api/{api_version}/server/{admin_path}/admins/{username}/enable` |
+| POST | `/server/{admin_path}/admins/{username}/delete` | Delete a known non-primary administrator account | `confirm` (the username, typed) | `DELETE /api/{api_version}/server/{admin_path}/admins/{username}` |
+| GET | `/server/{admin_path}/maintenance` | Read-only maintenance status and recovery guidance | None | N/A |
+| GET | `/server/{admin_path}/metrics` | Current metrics snapshot and endpoint status | None | N/A |
+| POST | `/server/{admin_path}/metrics` | Save metrics collection, endpoint, bucket, and authentication settings; rotate selected service tokens | `metrics-enabled`, `metrics-root`, `metrics-system`, `metrics-runtime`, `metrics-unauthenticated`, `confirm_unauthenticated` when enabling unauthenticated access, ordered `duration_buckets` and `size_buckets`, optional `rotate_prometheus_token`, `rotate_grafana_token`, `rotate_loki_token` | N/A |
+| GET | `/server/{admin_path}/email` | Review and edit SMTP delivery settings and sender identity without exposing secrets | None | `GET /api/{api_version}/server/{admin_path}/email` |
+| POST | `/server/{admin_path}/email` | Save email transport and sender settings; optionally set or clear the write-only SMTP password | `smtp_host`, `smtp_port`, `smtp_username`, `smtp_tls`, `smtp_password` (empty preserves), `clear_smtp_password`, `from_name`, `from_email` | `PATCH /api/{api_version}/server/{admin_path}/email` |
+| POST | `/server/{admin_path}/email/test` | Queue a test email to the explicit address or the signed-in administrator's notification/account address | Optional `recipient` | `POST /api/{api_version}/server/{admin_path}/email/test` |
+| GET | `/server/{admin_path}/email/templates` | Review available built-in and customized email templates | None | `GET /api/{api_version}/server/{admin_path}/email/templates` |
+| GET | `/server/{admin_path}/email/templates` | List and edit one localized template | Optional query `name`, `lang` | N/A |
+| POST | `/server/{admin_path}/email/templates/{name}` | Save one validated custom email template | `subject`, `body`, `lang` | `PUT /api/{api_version}/server/{admin_path}/email/templates/{name}` |
+| POST | `/server/{admin_path}/email/templates/{name}/reset` | Restore the embedded default template after confirmation | `confirm=RESET`, `lang` | `POST /api/{api_version}/server/{admin_path}/email/templates/{name}/reset` |
+| POST | `/server/{admin_path}/email/templates/{name}/preview` | Render unsaved subject and body with sample data | `subject`, `body`, `lang` | `POST /api/{api_version}/server/{admin_path}/email/templates/{name}/preview` |
+| POST | `/server/{admin_path}/email/templates/{name}/test` | Send the saved template to one validated address | `recipient`, `lang` | `POST /api/{api_version}/server/{admin_path}/email/templates/{name}/test` |
+| GET | `/server/{admin_path}/updates` | Release status and update settings | None | `GET /api/{api_version}/server/{admin_path}/updates` |
+| POST | `/server/{admin_path}/updates` | Save update channel, automatic installation, defer period, and minimum client versions | `update.branch`, `update.auto_install`, `update.defer_days`, `update.cli_min_version`, `update.agent_min_version` | `PATCH /api/{api_version}/server/{admin_path}/updates` |
+| POST | `/server/{admin_path}/updates/check` | Run a release check | None | `POST /api/{api_version}/server/{admin_path}/updates/check` |
+| POST | `/server/{admin_path}/updates/apply` | Stage the verified available update and request a supervised restart | `confirm` must equal `UPDATE`; CSRF token and submit ID | `POST /api/{api_version}/server/{admin_path}/updates/apply` |
+| POST | `/server/{admin_path}/updates/dismiss` | Hide the currently available release for the signed-in administrator | `version` | `POST /api/{api_version}/server/{admin_path}/updates/dismiss` |
+| GET | `/server/{admin_path}/logs` | Review sanitized access, error, audit, security, or debug events | Optional `type`, `q`, `since`, `until`, `limit`, opaque `cursor`, and `refresh=0|1` | N/A |
+| GET | `/server/{admin_path}/logs/{type}` | Review a bounded newest-first log view with text and UTC time filters | Optional `q`, `since`, `until`, `limit`, and opaque `cursor` | N/A |
+| GET | `/server/{admin_path}/logs/{type}/download` | Download the configured active log file | None | N/A |
+| POST | `/server/{admin_path}/logs/{type}/clear` | Clear a non-audit active log file | `confirm` must equal `CLEAR`; CSRF token and submit ID | N/A |
+| GET | `/server/{admin_path}/security` | Security policy overview | None | N/A |
+| GET | `/server/{admin_path}/security/keypair` | Review project security-report keypair metadata and export the public key when active | None | N/A |
+| GET | `/server/{admin_path}/security/keypair/public` | Download the active public key | None | N/A |
+| POST | `/server/{admin_path}/security/keypair/generate` | Generate the project report-signing and encryption keypair when absent | CSRF token and submit ID | N/A |
+| POST | `/server/{admin_path}/security/keypair/republish` | Retry pending or failed configured keyserver submissions | CSRF token and submit ID | N/A |
+| POST | `/server/{admin_path}/security/keypair/rotate` | Re-encrypt retained reports and rotate the project keypair | `current_password`, optional `second_factor_kind` and `second_factor`, exact `confirmation=ROTATE PGP KEY`, `reason` (10–500 characters) | N/A |
+| POST | `/server/{admin_path}/security/keypair/private` | Export the decrypted private key once | `current_password`, optional `second_factor_kind` and `second_factor`, exact `confirmation=EXPORT PGP KEY`, `reason` (10–500 characters) | N/A |
+| POST | `/server/{admin_path}/security/keypair/import` | Import a private key after identity validation or explicit mismatch override | `armored_key`, `allow_identity_mismatch`, `current_password`, optional `second_factor_kind` and `second_factor`, exact `confirmation=IMPORT PGP KEY`, `reason` (10–500 characters) | N/A |
+| POST | `/server/{admin_path}/security/keypair/delete` | Delete the project keypair after warning that retained encrypted reports become unreadable | `current_password`, optional `second_factor_kind` and `second_factor`, exact `confirmation=DELETE PGP KEY`, `reason` (10–500 characters) | N/A |
+| GET | `/server/{admin_path}/security/reports` | List security reports by triage status without exposing encrypted report bodies | Optional `status`, `page` (default 1), `limit` (default 250; 1–250) | `GET /api/{api_version}/server/{admin_path}/security/reports` |
+| GET | `/server/security/report/{tracking_id}` | Show a private one-use-per-day progress page for the researcher using the emailed token | Query `token` | N/A; calls the one-use token-gated status service |
+| GET | `/server/{admin_path}/security/reports/{tracking_id}` | View report metadata and authorized decrypted report details with triage controls | None | `GET /api/{api_version}/server/{admin_path}/security/reports/{tracking_id}` |
+| POST | `/server/{admin_path}/security/reports/{tracking_id}` | Update report triage metadata and review state | `status`, `severity`, `researcher_comment`, `disclosure_date`, `cve_id` | `PATCH /api/{api_version}/server/{admin_path}/security/reports/{tracking_id}` |
+| GET | `/server/{admin_path}/security/auth/{kind}` | Review non-secret provider status for OIDC, LDAP, or SAML | None | `GET /api/{api_version}/server/{admin_path}/security/auth/{kind}/providers` |
+| GET | `/server/{admin_path}/security/auth/{kind}/new` | Provider setup entry page for OIDC, LDAP, or SAML | None | `GET /api/{api_version}/server/{admin_path}/security/auth/{kind}/providers` |
+| GET | `/server/{admin_path}/security/auth/{kind}/{provider}` | Review and edit non-secret provider settings and credential presence | None | `GET /api/{api_version}/server/{admin_path}/security/auth/{kind}/providers/{provider}` |
+| POST | `/server/{admin_path}/security/auth/{kind}/new` | Create an OIDC, LDAP, or SAML provider using validated provider settings; `candidate=true` tests without saving | `provider_name`, `display_name`, `settings` (non-secret YAML), `enabled`, and OIDC `secret_value` or LDAP `secret_value` (write-only) | `POST /api/{api_version}/server/{admin_path}/security/auth/{kind}/providers` |
+| POST | `/server/{admin_path}/security/auth/{kind}/{provider}` | Update provider settings; blank secret fields preserve existing credentials; `candidate=true` tests without saving | `provider_name` (fixed), `display_name`, `settings` (non-secret YAML), `enabled`, optional write-only `secret_value` or `clear_secret` (provider must be disabled) | `PATCH /api/{api_version}/server/{admin_path}/security/auth/{kind}/providers/{provider}` |
+| POST | `/server/{admin_path}/security/auth/{kind}/{provider}/enabled` | Enable or disable one identity provider | `enabled` (`0` or `1`) | `PATCH /api/{api_version}/server/{admin_path}/security/auth/{kind}/providers/{provider}` |
+| POST | `/server/{admin_path}/security/auth/{kind}/{provider}/test` | Test one configured identity provider or test candidate form settings without saving | No fields for saved configuration; candidate submission includes `candidate=true`, `provider_name`, `display_name`, `settings`, `enabled`, and write-only secret fields | `POST /api/{api_version}/server/{admin_path}/security/auth/{kind}/providers/{provider}/test` |
+| POST | `/server/{admin_path}/security/auth/{kind}/{provider}/group-test` | Evaluate configured group-to-role mapping without saving | `groups` (one group per line) | N/A |
+| POST | `/server/{admin_path}/security/auth/{kind}/{provider}/remove` | Remove a provider after typed confirmation | `confirm` (provider name) | `DELETE /api/{api_version}/server/{admin_path}/security/auth/{kind}/providers/{provider}` |
+| GET | `/server/{admin_path}/security/auth/saml/{provider}/metadata` | Download the provider's service-provider metadata XML | None | `GET /api/{api_version}/server/{admin_path}/security/auth/saml/providers/{provider}/metadata` |
+| POST | `/server/{admin_path}/security/auth/saml/{provider}/certificate` | Generate or rotate the provider certificate, or install an operator-supplied matching PEM certificate and private key | `mode` (`generate` or `upload`); upload mode includes `certificate` and `private_key` PEM text fields; CSRF and submit ID | `POST /api/{api_version}/server/{admin_path}/security/auth/saml/providers/{provider}/certificate` |
+| GET | `/server/{admin_path}/security/firewall` | Security and firewall policy overview | None | N/A |
+| GET | `/server/{admin_path}/security/allowlist` | Trusted IP and CIDR allowlist | None | `GET /api/{api_version}/server/{admin_path}/security/allowlist` |
+| POST | `/server/{admin_path}/security/allowlist` | Add a trusted IP or network | `cidr`, optional `note` | `POST /api/{api_version}/server/{admin_path}/security/allowlist` |
+| POST | `/server/{admin_path}/security/allowlist/{id}/delete` | Remove a trusted IP or network | No fields besides CSRF token and submit ID | `DELETE /api/{api_version}/server/{admin_path}/security/allowlist/{id}` |
+| GET | `/server/{admin_path}/security/locked-accounts` | Locked user and administrator accounts | None | `GET /api/{api_version}/server/{admin_path}/security/locked-accounts` |
+| POST | `/server/{admin_path}/security/locked-accounts/{kind}/{id}/unlock` | Unlock a locked account | No fields besides CSRF token and submit ID | `DELETE /api/{api_version}/server/{admin_path}/security/locked-accounts/{kind}/{id}` |
+| GET | `/server/{admin_path}/security/blocked-ips` | Review active IP blocks and retained history, with manual block forms | None | `GET /api/{api_version}/server/{admin_path}/security/blocked-ips` |
+| GET | `/server/{admin_path}/security/blocked-ips/{ip}` | Review one IP block and related audit events | None | `GET /api/{api_version}/server/{admin_path}/security/blocked-ips/{ip}` |
+| GET | `/server/{admin_path}/security/blocked-ips/export` | Download active IP blocks as CSV or JSON | Optional query `format=csv|json` | `GET /api/{api_version}/server/{admin_path}/security/blocked-ips/export` |
+| POST | `/server/{admin_path}/security/blocked-ips` | Manually block an IP address or CIDR | `ip`, optional `reason`, optional `duration` (empty means permanent) | `POST /api/{api_version}/server/{admin_path}/security/blocked-ips` |
+| POST | `/server/{admin_path}/security/blocked-ips/{ip}/delete` | Release an IP block | No fields besides CSRF token and submit ID | `DELETE /api/{api_version}/server/{admin_path}/security/blocked-ips/{ip}` |
+| POST | `/server/{admin_path}/security/blocked-ips/{ip}/extend` | Extend an IP block | `duration` (`1m` through `365d`) | `PATCH /api/{api_version}/server/{admin_path}/security/blocked-ips/{ip}` with `{ "extend": "{duration}" }` |
+| POST | `/server/{admin_path}/security/blocked-ips/{ip}/permanent` | Make an IP block permanent | No fields besides CSRF token and submit ID | `PATCH /api/{api_version}/server/{admin_path}/security/blocked-ips/{ip}` with `{ "permanent": true }` |
+| POST | `/server/{admin_path}/security/blocked-ips/expired/delete` | Delete expired IP block history | No fields besides CSRF token and submit ID | `DELETE /api/{api_version}/server/{admin_path}/security/blocked-ips/expired` |
+| POST | `/server/{admin_path}/security/blocked-ips/bulk` | Unblock selected IPs | `action=unblock`, repeated `ip` values (1–500) | `POST /api/{api_version}/server/{admin_path}/security/blocked-ips/bulk` |
+| GET | `/server/{admin_path}/network` | Network and listener settings | None | N/A |
+| GET | `/server/{admin_path}/{admin_username}/profile` | Signed-in administrator profile and email status | None | N/A |
+| POST | `/server/{admin_path}/{admin_username}/profile` | Change the signed-in administrator's account email | `email`, `current_password`, and `totp_code` when enabled | `PATCH /api/{api_version}/server/{admin_path}/{admin_username}/profile` |
+| GET | `/server/{admin_path}/{admin_username}/preferences` | Administrator appearance and display preferences | None | `GET /api/{api_version}/server/{admin_path}/{admin_username}/preferences` |
+| POST | `/server/{admin_path}/{admin_username}/preferences` | Save administrator appearance and display preferences | `theme`, `font_size`, `reduce_motion`, `date_format`, `time_format` | `PATCH /api/{api_version}/server/{admin_path}/{admin_username}/preferences` |
+| GET | `/server/{admin_path}/{admin_username}/notifications` | Administrator personal notification center | None | `GET /api/{api_version}/server/{admin_path}/{admin_username}/notifications` |
+| POST | `/server/{admin_path}/{admin_username}/notifications/{notification_id}/read` | Mark one personal notification as read | No fields besides CSRF token and submit ID | `POST /api/{api_version}/server/{admin_path}/{admin_username}/notifications/{notification_id}/read` |
+| POST | `/server/{admin_path}/{admin_username}/notifications/read-all` | Mark all personal notifications as read | No fields besides CSRF token and submit ID | `POST /api/{api_version}/server/{admin_path}/{admin_username}/notifications/read-all` |
+| POST | `/server/{admin_path}/{admin_username}/notifications/clear` | Clear the signed-in administrator's notification center | `confirm=CLEAR` | `DELETE /api/{api_version}/server/{admin_path}/{admin_username}/notifications` |
+| GET | `/server/{admin_path}/{admin_username}/notifications/preferences` | Administrator notification delivery preferences | None | `GET /api/{api_version}/server/{admin_path}/{admin_username}/notifications/preferences` |
+| POST | `/server/{admin_path}/{admin_username}/notifications/preferences` | Save administrator notification delivery preferences | Per-event `webui.*` and `email.*` checkboxes; required security events stay enabled | `PATCH /api/{api_version}/server/{admin_path}/{admin_username}/notifications/preferences` |
+| POST | `/server/{admin_path}/{admin_username}/profile/notification-email` | Change or align the signed-in administrator's notification email | `email` or `action=use_account_email`, `current_password`, and `totp_code` when enabled | `PATCH /api/{api_version}/server/{admin_path}/{admin_username}/profile` |
+| GET | `/server/{admin_path}/{admin_username}/profile/security` | Administrator two-factor and recovery status | None | N/A |
+| GET | `/server/{admin_path}/{admin_username}/profile/security/totp/setup` | Begin administrator authenticator enrollment | None | N/A |
+| POST | `/server/{admin_path}/{admin_username}/profile/security/totp/setup` | Create a pending authenticator enrollment | `current_password` | `POST /api/{api_version}/server/{admin_path}/{admin_username}/profile/security/totp/setup` |
+| POST | `/server/{admin_path}/{admin_username}/profile/security/totp/verify` | Verify authenticator code and show recovery keys once | `code` | `POST /api/{api_version}/server/{admin_path}/{admin_username}/profile/security/totp/verify` |
+| POST | `/server/{admin_path}/{admin_username}/profile/security/recovery-keys/ack` | Acknowledge saving administrator recovery keys | `acknowledgement_id`, `acknowledged=true`, confirmation checkbox | `POST /api/{api_version}/server/{admin_path}/{admin_username}/profile/security/recovery-keys/ack` |
+| POST | `/server/{admin_path}/{admin_username}/profile/security/totp/disable` | Disable administrator authenticator protection | `current_password` and exactly one `totp_code` or `recovery_key` | `POST /api/{api_version}/server/{admin_path}/{admin_username}/profile/security/totp/disable` |
+| POST | `/server/{admin_path}/{admin_username}/profile/security/totp/recovery-keys` | Regenerate administrator recovery keys and show them once | `current_password` and required second factor when configured | `POST /api/{api_version}/server/{admin_path}/{admin_username}/profile/security/totp/recovery-keys` |
+| GET | `/server/{admin_path}/{admin_username}/profile/security/passkey/setup` | Begin administrator passkey enrollment | None | N/A |
+| POST | `/server/{admin_path}/{admin_username}/profile/security/passkey/setup` | Start a session-bound WebAuthn registration challenge | `current_password` | `POST /api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/setup` |
+| POST | `/server/{admin_path}/{admin_username}/profile/security/passkey/register` | Complete passkey registration and show recovery keys once | `challenge_id`, `credential`, `name` | `POST /api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/register` |
+| POST | `/server/{admin_path}/{admin_username}/profile/security/passkey/{id}/delete` | Revoke one of the signed-in administrator's passkeys | `current_password` | `DELETE /api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/{id}` |
+| GET | `/server/auth/verify/{token}` | Validate a pending administrator email change without applying it | None | `GET /api/{api_version}/server/auth/verify/{token}` |
+| POST | `/server/auth/verify/{token}` | Confirm and apply the pending administrator email change | No fields besides CSRF token and submit ID | `POST /api/{api_version}/server/auth/verify` with `{ "token": "{token}" }` |
+| GET | `/server/{admin_path}/network/geoip` | GeoIP databases, country policies, and operator-defined presets | None | `GET /api/{api_version}/server/{admin_path}/network/geoip` |
+| GET | `/server/{admin_path}/network/blocklists` | Blocklist policy, configured sources, and IP check result | Optional query `ip` | `GET /api/{api_version}/server/{admin_path}/network/blocklists` |
+| POST | `/server/{admin_path}/network/blocklists` | Save blocklist enforcement settings | `enabled`, `auto_update`, `action`, `reject_message`, `log_blocked` | `PATCH /api/{api_version}/server/{admin_path}/network/blocklists` |
+| POST | `/server/{admin_path}/network/blocklists/update` | Refresh all enabled blocklist sources | No fields besides CSRF token and submit ID | `POST /api/{api_version}/server/{admin_path}/network/blocklists/update` |
+| POST | `/server/{admin_path}/network/blocklists/sources` | Add a blocklist source | `id`, `type`, `url`, `format`, `enabled` | `POST /api/{api_version}/server/{admin_path}/network/blocklists/sources` |
+| POST | `/server/{admin_path}/network/blocklists/sources/{id}` | Update a blocklist source | `type`, `url`, `format`, `enabled`; source ID is immutable in the path | `PATCH /api/{api_version}/server/{admin_path}/network/blocklists/sources/{id}` |
+| POST | `/server/{admin_path}/network/blocklists/sources/{id}/remove` | Remove a blocklist source | `confirm` (source ID typed) | `DELETE /api/{api_version}/server/{admin_path}/network/blocklists/sources/{id}` |
+| POST | `/server/{admin_path}/network/geoip` | Save GeoIP country policy, content restrictions, and presets | `deny_countries`, `allow_countries`, `unknown_behavior`, `tor_behavior`, `content_restrictions`, `presets`, optional `preset_name`, `preset_source` | `PATCH /api/{api_version}/server/{admin_path}/network/geoip` |
+| POST | `/server/{admin_path}/network/geoip/update` | Update local GeoIP databases | No fields besides CSRF token and submit ID | `POST /api/{api_version}/server/{admin_path}/network/geoip/update` |
+| GET | `/server/{admin_path}/network/blocklists` | Blocklist policy, configured sources, and IP check result | Optional query `ip` | `GET /api/{api_version}/server/{admin_path}/network/blocklists` |
+| POST | `/server/{admin_path}/network/blocklists` | Save blocklist enforcement settings | `enabled`, `auto_update`, `action`, `reject_message`, `log_blocked` | `PATCH /api/{api_version}/server/{admin_path}/network/blocklists` |
+| POST | `/server/{admin_path}/network/blocklists/update` | Refresh all enabled blocklist sources | No fields besides CSRF token and submit ID | `POST /api/{api_version}/server/{admin_path}/network/blocklists/update` |
+| POST | `/server/{admin_path}/network/blocklists/sources` | Add a blocklist source | `id`, `type`, `url`, `format`, `enabled` | `POST /api/{api_version}/server/{admin_path}/network/blocklists/sources` |
+| POST | `/server/{admin_path}/network/blocklists/sources/{id}` | Update a blocklist source | `type`, `url`, `format`, `enabled`; source ID is immutable in the path | `PATCH /api/{api_version}/server/{admin_path}/network/blocklists/sources/{id}` |
+| POST | `/server/{admin_path}/network/blocklists/sources/{id}/remove` | Remove a blocklist source | `confirm` (source ID typed) | `DELETE /api/{api_version}/server/{admin_path}/network/blocklists/sources/{id}` |
+| GET | `/server/{admin_path}/network/tor` | Tor hidden-service status and address | None | `GET /api/{api_version}/server/{admin_path}/network/tor` |
+| POST | `/server/{admin_path}/network/tor` | Save Tor settings | Tor configuration fields | `PATCH /api/{api_version}/server/{admin_path}/network/tor` |
+| POST | `/server/{admin_path}/network/tor/regenerate` | Regenerate the onion address | `confirm=REGENERATE` | `POST /api/{api_version}/server/{admin_path}/network/tor/regenerate` |
+| POST | `/server/{admin_path}/network/tor/restart` | Restart Tor | No fields besides CSRF token and submit ID | `POST /api/{api_version}/server/{admin_path}/network/tor/restart` |
+| GET | `/server/{admin_path}/network/i2p` | I2P eepsite status, address, and provider | None | `GET /api/{api_version}/server/{admin_path}/network/i2p` |
+| POST | `/server/{admin_path}/network/i2p` | Save I2P settings | I2P configuration fields, including `enabled` | `PATCH /api/{api_version}/server/{admin_path}/network/i2p` |
+| POST | `/server/{admin_path}/network/i2p/regenerate` | Regenerate the I2P address | `confirm=REGENERATE` | `POST /api/{api_version}/server/{admin_path}/network/i2p/regenerate` |
+| POST | `/server/{admin_path}/network/i2p/restart` | Restart I2P | No fields besides CSRF token and submit ID | `POST /api/{api_version}/server/{admin_path}/network/i2p/restart` |
+| GET | `/server/{admin_path}/users` | Managed user list and pending activation form | None | `GET /api/{api_version}/server/{admin_path}/users` |
+| GET | `/server/{admin_path}/networks` | Virtual networks and network forms | None | `GET /api/{api_version}/server/{admin_path}/networks` |
+| GET | `/server/{admin_path}/monitoring` | Monitoring alert rules and alert form | None | `GET /api/{api_version}/server/{admin_path}/monitoring/alerts` |
+| GET | `/server/{admin_path}/nodes` | Cluster node inventory | None | `GET /api/{api_version}/server/{admin_path}/nodes` |
+| GET | `/server/{admin_path}/tokens` | Managed token inventory and create/revoke forms | None | `GET /api/{api_version}/server/{admin_path}/tokens` |
+| GET | `/server/{admin_path}/certificates` | Managed certificate inventory and forms | None | `GET /api/{api_version}/server/{admin_path}/certificates` |
+| GET | `/server/{admin_path}/backup-jobs` | Scheduled backup jobs and forms | None | `GET /api/{api_version}/server/{admin_path}/backup-jobs` |
+| GET | `/server/{admin_path}/compliance` | Compliance profile inventory and form | None | `GET /api/{api_version}/server/{admin_path}/compliance` |
+| GET | `/server/{admin_path}/audit-logs` | Administrative and workload audit history | None | `GET /api/{api_version}/server/{admin_path}/audit-logs` |
+| GET | `/server/{admin_path}/security/events` | Security event inventory | None | `GET /api/{api_version}/server/{admin_path}/security/events` |
 | POST | `/vms` | Create a virtual machine | `name`, `memory`, `cpus`, `disk_size`, `os_type` | `POST /api/{api_version}/vms` |
 | POST | `/vms/update` | Update a virtual machine | `vm_id`, `name`, `memory`, `cpus` | `PUT /api/{api_version}/vms/{vm_id}` |
 | POST | `/vms/delete` | Delete a virtual machine | `vm_id`, `confirm` (the VM name, typed) | `DELETE /api/{api_version}/vms/{vm_id}` |
@@ -85,24 +330,31 @@ Every mutation below is a plain `application/x-www-form-urlencoded` HTML form pr
 | POST | `/containers/update` | Update a container | `container_id`, `name`, `memory_mb`, `cpus` | `PUT /api/{api_version}/containers/{container_id}` |
 | POST | `/containers/delete` | Delete a container | `container_id`, `confirm` (the container name, typed) | `DELETE /api/{api_version}/containers/{container_id}` |
 | POST | `/container-operations` | Start, stop, or restart a container | `container_id`, `action` (`start`, `stop`, or `restart`) | `POST /api/{api_version}/container-operations` |
+| POST | `/users/settings` | Save current user account settings | `display_name`, `bio`, `location`, `website`, `timezone` | `PATCH /api/{api_version}/users/settings` |
+| POST | `/users/settings/privacy` | Save current user privacy settings | `visibility`, `show_email` | `PATCH /api/{api_version}/users/settings/privacy` |
+| POST | `/users/settings/appearance` | Save current user appearance settings | `theme`, `font_size`, `date_format`, `time_format`, `reduce_motion` | `PATCH /api/{api_version}/users/settings/appearance` |
+| GET | `/users/settings/notifications` | Read current user's per-event notification preferences | None | `GET /api/{api_version}/users/notifications/preferences` |
+| POST | `/users/settings/notifications` | Save current user's per-event notification preferences | `webui.profile_updated`, `webui.api_token_created`, `webui.api_token_revoked`; required security events are locked on and omitted | `PATCH /api/{api_version}/users/notifications/preferences` |
+| GET | `/server/auth/activate/{token}` | Validate an activation link and render the password form without consuming it | None | `GET /api/{api_version}/server/auth/activate/{token}` |
+| POST | `/server/auth/activate/{token}` | Set the user's password and consume the activation link | `password`, `confirm_password` | `POST /api/{api_version}/server/auth/activate/{token}` |
 | POST | `/server/{admin_path}/networks` | Create a virtual network | `name`, `network_cidr`, `network_type`, `vlan_id` | `POST /api/{api_version}/networks` |
-| POST | `/server/{admin_path}/networks/{network_id}` | Update a virtual network | `name`, `network_cidr`, `network_type`, `vlan_id` | `PUT /api/{api_version}/networks/{network_id}` |
-| POST | `/server/{admin_path}/networks/{network_id}/delete` | Delete a virtual network | `confirm` (the network name, typed) | `DELETE /api/{api_version}/networks/{network_id}` |
+| POST | `/server/{admin_path}/networks/update` | Update a virtual network | `network_id`, `name`, `network_cidr`, `network_type`, `vlan_id` | `PUT /api/{api_version}/networks/{network_id}` |
+| POST | `/server/{admin_path}/networks/delete` | Delete a virtual network | `network_id`, `confirm` (the network name, typed) | `DELETE /api/{api_version}/networks/{network_id}` |
 | POST | `/storage/pools` | Create a storage pool | `name`, `pool_type` (`directory`) | `POST /api/{api_version}/storage/pools` |
 | POST | `/storage/pools/delete` | Delete a storage pool | `pool_id`, `confirm` (the pool name, typed) | `DELETE /api/{api_version}/storage/pools/{pool_id}` |
 | POST | `/storage/volumes` | Create a storage volume | `pool_id`, `name`, `size_bytes`, optional `user_id` for administrators | `POST /api/{api_version}/storage/volumes` |
 | POST | `/storage/volumes/delete` | Delete a storage volume | `volume_id`, `confirm` (the volume name, typed) | `DELETE /api/{api_version}/storage/volumes/{volume_id}` |
 | POST | `/storage/backups` | Create a VM backup | `source_type` (`vm`), `source_id`, optional `password` | `POST /api/{api_version}/storage/backups` |
 | POST | `/server/{admin_path}/monitoring/alerts` | Create a monitoring alert | `name`, `metric`, `operator`, `threshold`, `severity`, optional `enabled` | `POST /api/{api_version}/monitoring/alerts` |
-| POST | `/server/{admin_path}/users` | Create a resource-user account | `username`, `email`, `role` | `POST /api/{api_version}/server/{admin_path}/users` |
-| POST | `/server/{admin_path}/tokens` | Create an API token | `name`, `scope`, optional `expires_at` | `POST /api/{api_version}/server/{admin_path}/tokens` |
-| POST | `/server/{admin_path}/tokens/{token_id}/revoke` | Revoke an API token | `confirm` (the token name, typed) | `DELETE /api/{api_version}/server/{admin_path}/tokens/{token_id}` |
-| POST | `/server/{admin_path}/certificates` | Request or register a certificate | `domain`, `certificate_type`, `auto_renew` | `POST /api/{api_version}/server/{admin_path}/certificates` |
-| POST | `/server/{admin_path}/certificates/{cert_id}/delete` | Remove a certificate | `confirm` (the domain, typed) | `DELETE /api/{api_version}/server/{admin_path}/certificates/{cert_id}` |
+| POST | `/server/{admin_path}/users` | Create a pending resource-user account and show an activation link once when email delivery is unavailable | `username`, optional `email`, `role` (default `user`); the user chooses a password from the one-use link | `POST /api/{api_version}/server/{admin_path}/users` |
+| POST | `/server/{admin_path}/tokens` | Create an API token | `name`, `scope`, optional `expires_in_days` | `POST /api/{api_version}/server/{admin_path}/tokens` |
+| POST | `/server/{admin_path}/tokens/revoke` | Revoke an API token | `token_id`, `confirm` (the token name, typed) | `DELETE /api/{api_version}/server/{admin_path}/tokens/{token_id}` |
+| POST | `/server/{admin_path}/certificates` | Request or register a certificate | `domain`, `cert_type`, `auto_renew` | `POST /api/{api_version}/server/{admin_path}/certificates` |
+| POST | `/server/{admin_path}/certificates/delete` | Remove a certificate | `cert_id`, `confirm` (the domain, typed) | `DELETE /api/{api_version}/server/{admin_path}/certificates/{cert_id}` |
 | POST | `/server/{admin_path}/backup-jobs` | Create a scheduled backup job | `name`, `schedule`, `source_type`, `source_id`, `destination` | `POST /api/{api_version}/server/{admin_path}/backup-jobs` |
-| POST | `/server/{admin_path}/backup-jobs/{job_id}` | Update a scheduled backup job | `name`, `schedule`, `source_type`, `source_id`, `destination`, `enabled` | `PUT /api/{api_version}/server/{admin_path}/backup-jobs/{job_id}` |
-| POST | `/server/{admin_path}/backup-jobs/{job_id}/delete` | Delete a scheduled backup job | `confirm` (the job name, typed) | `DELETE /api/{api_version}/server/{admin_path}/backup-jobs/{job_id}` |
-| POST | `/server/{admin_path}/compliance/{type}` | Update a compliance profile | `enabled`, `settings` | `PUT /api/{api_version}/server/{admin_path}/compliance/{type}` |
+| POST | `/server/{admin_path}/backup-jobs/update` | Update a scheduled backup job | `job_id`, `name`, `schedule`, `source_type`, `source_id`, `destination`, `enabled` | `PUT /api/{api_version}/server/{admin_path}/backup-jobs/{job_id}` |
+| POST | `/server/{admin_path}/backup-jobs/delete` | Delete a scheduled backup job | `job_id`, `confirm` (the job name, typed) | `DELETE /api/{api_version}/server/{admin_path}/backup-jobs/{job_id}` |
+| POST | `/server/{admin_path}/compliance` | Update a compliance profile | `type`, `enabled`, `settings` (JSON object) | `PUT /api/{api_version}/server/{admin_path}/compliance/{type}` |
 
 ### Roles & permissions
 

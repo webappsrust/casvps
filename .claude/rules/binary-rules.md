@@ -1,5 +1,23 @@
-# Binary Requirements, Server Binary CLI, Client & Agent (AI.md PART 7, 8, 33)
+# Binary Rules (PART 7, 8, 33)
 
-This file is a navigation aid only. AI.md is the implementation source of truth.
-Read all relevant requirements in AI.md PART 7, 8, 33 before changing binary requirements, server binary cli, client & agent.
-Follow SPEC.md overrides where present, then AI.md, then IDEA.md product behavior.
+⚠️ **These rules are NON-NEGOTIABLE. Violations are bugs.** ⚠️
+
+## CRITICAL - NEVER DO
+
+- Never rename standard CLI flags, commands, output formats, or defaults.
+- Never build or run project binaries directly on the host.
+- Never publish a client artifact with an ambiguous platform name or without its required integrity metadata.
+
+## CRITICAL - ALWAYS DO
+
+- Implement the required server and `casvps-cli` binaries with the specified metadata and command behavior.
+- Keep `--help`, `--version`, configuration flags, maintenance commands, and docs synchronized.
+- Build and publish client artifacts for all seven required target triples; server runtime remains Linux-only under SPEC.md.
+
+## Key rules
+
+- Only `-h` and `-v` use short forms where PART 8 specifies them.
+- The CLI follows the connected server's published update channel and verifies downloads before replacement.
+- Agent support is optional; the companion CLI is mandatory.
+
+For complete details, see AI.md PART 7, 8, 33.

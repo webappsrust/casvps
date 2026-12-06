@@ -1,22 +1,58 @@
 # CasVPS documentation
 
-CasVPS manages Linux virtualization hosts and the virtual machines, containers,
-storage, networks, and operational services they provide.
+CasVPS manages Linux virtualization hosts and the virtual machines,
+containers, storage, networks, and operations running on them. It provides a
+browser interface, a native API, the documented Proxmox VE compatibility
+surface, and a companion CLI for interactive and automated administration.
 
-## Supported server hosts
+## Quick start
 
-CasVPS server hosts are Linux x86_64 and aarch64 systems with QEMU/KVM and
-libvirt available. Windows and macOS are guest operating systems where their
-licensing and platform requirements permit; they are not server hosts.
+1. Install CasVPS on a supported Linux host or deploy the production container
+   stack using [Installation](installation.md).
+2. Open the setup URL printed on first start and use the one-time token from
+   the interactive terminal to create the primary administrator.
+3. Review listener, storage, and secret locations in
+   [Configuration](configuration.md).
+4. Install `casvps-cli` and run `casvps-cli --help` for terminal workflows.
+
+## What CasVPS manages
+
+- Virtual machines, containers, snapshots, images, and workload migration.
+- Storage pools, volumes, scheduled backups, and restore points.
+- Virtual networks, address allocation, DNS, DHCP, and PXE/TFTP services.
+- Host and cluster health, monitoring, alerts, and operational schedules.
+- Certificates, firewall and IP controls, security events, and compliance
+  profiles.
+
+The server runs on Linux hosts with QEMU/KVM and libvirt. Windows and macOS
+are supported as guests where licensing and platform requirements permit.
 
 ## Guides
 
-- [Install](installation.md) the binary or run the container image.
-- Review [configuration](configuration.md) and runtime data locations.
-- Use the [browser and admin guide](admin.md) to navigate server pages.
-- Install and use the [companion client](cli.md) for terminal workflows.
-- Connect through the [API](api.md) or the Proxmox compatibility surface.
-- Read the [security model](security.md) before exposing management access.
-- Review [integrations](integrations.md) for external service boundaries.
-- Build and contribute using the [development guide](development.md).
-- Help translate user-facing text with the [translation guide](translating.md).
+- [Installation](installation.md) — server, container, first-run setup, and
+  companion CLI.
+- [Configuration](configuration.md) — paths, precedence, environment
+  variables, cluster behavior, and settings.
+- [CLI](cli.md) — commands, TUI/GUI setup, authentication, and updates.
+- [API reference](api.md) — CasVPS REST routes and Proxmox compatibility.
+- [Administrator guide](admin.md) — administration pages and operations.
+- [Security](security.md) — authentication, security reporting, public
+  endpoints, and the well-known namespace.
+- [Integrations](integrations.md) — identity providers, protocol endpoints,
+  and external services.
+- [Development](development.md) — containerized builds, checks, and
+  contribution workflow.
+- [Translation](translation.md) — translation format, workflow, glossary,
+  review, and credits.
+
+## Runtime references
+
+The running server exposes `/server/help`, `/server/docs/swagger`, and the
+public health page at `/server/healthz`. These are route names, not links to
+the ReadTheDocs host. Use the deployment's server address to open them.
+
+## Project links
+
+- [Source repository](https://github.com/webappsrust/casvps)
+- [GitHub Releases](https://github.com/webappsrust/casvps/releases)
+- [License](../LICENSE.md)

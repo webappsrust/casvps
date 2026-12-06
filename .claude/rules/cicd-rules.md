@@ -1,5 +1,23 @@
-# CI/CD Workflows (AI.md PART 28)
+# CI/CD Rules (PART 28)
 
-This file is a navigation aid only. AI.md is the implementation source of truth.
-Read all relevant requirements in AI.md PART 28 before changing ci/cd workflows.
-Follow SPEC.md overrides where present, then AI.md, then IDEA.md product behavior.
+⚠️ **These rules are NON-NEGOTIABLE. Violations are bugs.** ⚠️
+
+## CRITICAL - NEVER DO
+
+- Never use `make` in CI, expose write credentials to untrusted pull requests, or use unpinned third-party actions.
+- Never publish a release unless build, test, security, checksum, SBOM, and required provenance steps succeed.
+- Never let provider workflows diverge in release behavior or client/server target responsibilities.
+
+## CRITICAL - ALWAYS DO
+
+- Maintain workflows for GitHub, GitLab, Gitea, Forgejo, and Jenkins; the hosting provider runs its native workflow.
+- Build and test what exists in the repository using the maintained toolchain and explicit commands.
+- Use least-privilege permissions, fail-closed security jobs, and real expanded release metadata.
+
+## Key rules
+
+- Server artifacts follow SPEC.md Linux-only support; CLI artifacts follow all seven AI.md client targets.
+- Release channels, immutable tags, rolling devel behavior, checksums, SBOM, and release notes follow PART 28.
+- Verify workflow changes with the required provider gate in the primary session.
+
+For complete details, see AI.md PART 28.

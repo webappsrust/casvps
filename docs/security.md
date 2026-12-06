@@ -1,34 +1,120 @@
-# Security model
+# Security
 
-CasVPS manages host-level virtualization, storage, networking, and security
-controls. Treat this as privileged infrastructure software and restrict access
-to trusted administrators.
+CasVPS controls host virtualization, storage, networking, and guest workloads.
+Keep the management plane on a trusted network or behind a correctly
+configured TLS reverse proxy. Restrict host and libvirt access to the service
+account. Guests, uploaded/imported images, API input, cluster peers, update
+artifacts, and external services are separate trust boundaries.
 
-## Trust boundaries
+## Authentication and authorization
 
-- Guests and their contents are untrusted and must not gain access to the host,
-  management plane, other workloads, or cluster credentials.
-- API callers and browser users receive only the permissions of their
-  authenticated identity.
-- Resource identifiers and request bodies are untrusted input; changing an ID
-  must not grant access to another user's resources.
-- External identity providers, image sources, update services, security feeds,
-  cluster peers, and backup destinations may be unavailable or compromised.
-- Security findings and logs may reveal infrastructure details and user
-  activity; protect them as sensitive operational data.
+The browser uses session cookies. Native API routes use only
+`Authorization: Bearer {token}`; bearer tokens in URLs, query parameters, or
+alternate headers are ignored. The Proxmox compatibility API follows its own
+documented protocol. Missing, invalid, expired, or revoked credentials return
+`401`; a valid identity without the needed permission returns `403`.
 
-## Exposure
+Server Admin and resource-user identities and permissions are distinct.
+External OIDC, LDAP, or SAML identity establishes who authenticated, while
+CasVPS role and resource permissions decide what they may do. Object IDs and
+request bodies are untrusted; changing an identifier must never grant access
+to another workload or account.
 
-Use a trusted network or a correctly configured TLS reverse proxy. Do not expose
-the management interface directly to untrusted networks. Keep QEMU/KVM and
-libvirt permissions scoped to the service and maintain independent backups.
+Password policy, MFA, passkeys, session timeouts, token rotation, account
+lockout, IP blocks, and trusted-address allowlists are managed from the
+administrator security pages. See [Integrations](integrations.md#external-identity)
+for external login flows. A CLI token revoked or expired by the server is
+removed from its cache; the CLI asks the operator to authenticate again.
 
-## Health and API documentation
+## Browser and HTTP security
 
-`/server/healthz` is a public health page. The JSON endpoint is
-`/api/{api_version}/server/healthz`; it must expose only public-safe status
-fields. Swagger documentation is available at `/server/docs/swagger`.
+All responses use the security headers defined by the server, including
+`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, CSP,
+Permissions-Policy, request IDs, and the Reporting API headers. HTTPS
+responses include HSTS. CSP starts from a same-origin policy and only adds
+sources required by enabled features; third-party scripts are not a general
+extension point. CORS origin resolution is controlled by `web.cors`, trusted
+proxy configuration, and the configured public domains.
 
-Report suspected vulnerabilities through the repository's GitHub security
-reporting feature. Do not include credentials or private workload data in
-public reports.
+Browser mutations use CSRF-protected form posts. HTML pages must remain usable
+without JavaScript. Session and one-time tokens are not logged; API
+Authorization values are never echoed in errors. Logs, audit records,
+security reports, network topology, guest inventories, backups, and
+credentials are sensitive operational data.
+
+## Public health and security endpoints
+
+| Endpoint | Access and purpose |
+|----------|-------------------|
+| `GET /server/healthz` | Public HTML health page with only public-safe status. |
+| `GET /api/{api_version}/server/healthz` | Public JSON health response. It exposes operational health and cluster state without credentials or private configuration. |
+| `GET /server/security` | Public security overview with reporting instructions and the current security.txt contact channels. |
+| `GET /server/security/policy` | Public coordinated-disclosure policy. |
+| `GET /server/security/thanks` | Public researcher acknowledgments. |
+| `GET /server/contact?security_id={id}` | Public vulnerability report form when the short-lived security ID is valid. Without a valid ID, the regular contact form is shown. |
+| `GET /server/security/report/{tracking_id}?token=…` | Researcher status page. Its one-time status token is single-use per UTC day and expires 30 days after closure. It never displays report contents. |
+| `GET /api/{api_version}/server/security` | Public JSON view of reporting contacts, expiry, policy, thanks, and available PGP key metadata. |
+| `GET /api/{api_version}/server/security/policy` | Public JSON disclosure policy. |
+| `GET /api/{api_version}/server/security/thanks` | Public JSON acknowledgments. |
+
+Repository vulnerabilities should be reported through the repository's
+private vulnerability reporting channel. For a deployed CasVPS instance,
+researchers should follow the policy at `/server/security/policy` and submit
+through the security contact linked from `/server/security` or
+`/.well-known/security.txt`. Reports are encrypted at rest; SMTP notifications
+contain encrypted report material for maintainers and no vulnerability
+details in the researcher's acknowledgment. The acknowledgment contains the
+tracking ID and status link only. Researchers may provide their own PGP key to
+encrypt that acknowledgment.
+
+## RFC 9116 security.txt
+
+The canonical file is `GET /.well-known/security.txt` with media type
+`text/plain; charset=utf-8`. It includes the required `Contact`, `Expires`,
+and `Policy` fields. Contact entries are ordered: repository private
+vulnerability reporting URL when configured, the instance report form, then
+the optional security email. The report form's `security_id` rotates every
+48 hours; the current and previous windows are accepted. The identifier is
+never logged or returned outside the intended form flow.
+
+`/.well-known/pgp-key.asc` is available while the security-report PGP keypair
+exists. The public security page links to the same key, policy, acknowledgments,
+and canonical security.txt file. Security contact and policy URLs are resolved
+from the current request and trusted proxy information, not hard-coded from a
+startup hostname.
+
+## Well-known namespace
+
+The namespace is reserved for protocol-defined public metadata. It is not a
+static file directory, cannot expose uploaded files or secrets, and has no
+directory listing. Implemented paths accept `GET` and `HEAD` unless their
+protocol contract specifies otherwise. Unknown or unsupported paths return
+`404`.
+
+| Path | Availability |
+|------|--------------|
+| `/.well-known/security.txt` | Always available. |
+| `/.well-known/llms.txt` and `/llms.txt` | Always available; generated from public product and route information. |
+| `/.well-known/pgp-key.asc` | Available while the security-report PGP keypair exists. |
+| `/.well-known/acme-challenge/{token}` | Available while HTTP-01 certificate issuance is active. |
+| `/.well-known/change-password` | Available with password-auth routes; redirects to the appropriate password page with no-store headers. |
+
+IDEA.md does not define federation, WebFinger/NodeInfo, OAuth authorization
+server metadata, Android or Apple app association, MTA-STS, EST, or mail
+autoconfiguration. Those optional paths are not enabled and return `404`.
+`/security.txt` is not the canonical path; use `/.well-known/security.txt`.
+
+## Operational safeguards
+
+- Keep `server.yml`, drop-ins, `secrets.yml`, CLI credentials, and backups
+  private. Server configuration files use restrictive permissions; the CLI
+  refuses insecure credential files.
+- Put credentials in `secrets.yml` or the supported secret mechanism. TLS,
+  DNS challenge, SMTP, database, and identity-provider secrets are encrypted
+  where specified and are never included in normal API responses.
+- Verify update checksums and backup recovery points. An unavailable or
+  mismatched external source is not treated as trusted or current.
+- In a cluster, trust only configured members. A missing node is degraded or
+  unavailable, never reported as healthy.
+- Preserve audit history and report suspected vulnerabilities through the
+  private channel appropriate to the affected deployment or repository.

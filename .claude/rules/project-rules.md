@@ -1,5 +1,23 @@
-# License & Attribution, Project Structure, OS-Specific Paths (AI.md PART 2, 3, 4)
+# Project Rules (PART 2, 3, 4)
 
-This file is a navigation aid only. AI.md is the implementation source of truth.
-Read all relevant requirements in AI.md PART 2, 3, 4 before changing license & attribution, project structure, os-specific paths.
-Follow SPEC.md overrides where present, then AI.md, then IDEA.md product behavior.
+⚠️ **These rules are NON-NEGOTIABLE. Violations are bugs.** ⚠️
+
+## CRITICAL - NEVER DO
+
+- Never omit third-party license attribution or redistribute a dependency with incompatible terms.
+- Never put application Rust source outside `src/`, Docker files outside `docker/`, or generated output in the repository.
+- Never encode platform-specific paths as assumptions shared across operating systems.
+
+## CRITICAL - ALWAYS DO
+
+- Keep the project license, Cargo metadata, README badge, embedded dependency notices, and container license metadata consistent.
+- Use the prescribed project structure and platform-aware config, data, cache, and state paths.
+- Preserve required notices, exact versions, SPDX identifiers, and copyright holders for shipped dependencies.
+
+## Key rules
+
+- Linux, macOS, Windows, and FreeBSD support follows PART 3, with project overrides only in SPEC.md.
+- The server host is Linux AMD64/ARM64 per SPEC.md; that does not reduce the companion CLI target matrix.
+- `LICENSE.md` is the root license file and includes complete third-party attribution.
+
+For complete details, see AI.md PART 2, 3, 4.

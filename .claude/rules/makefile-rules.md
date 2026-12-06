@@ -1,5 +1,23 @@
-# Makefile (AI.md PART 26)
+# Makefile Rules (PART 26)
 
-This file is a navigation aid only. AI.md is the implementation source of truth.
-Read all relevant requirements in AI.md PART 26 before changing makefile.
-Follow SPEC.md overrides where present, then AI.md, then IDEA.md product behavior.
+⚠️ **These rules are NON-NEGOTIABLE. Violations are bugs.** ⚠️
+
+## CRITICAL - NEVER DO
+
+- Never invoke `make` from CI workflows.
+- Never compile or run Rust tooling on the host.
+- Never put generated binaries, caches, or test output into committed project paths.
+
+## CRITICAL - ALWAYS DO
+
+- Keep the Makefile's required targets, help output, Docker toolchain, and project-scoped temporary paths in sync.
+- Run build, test, lint, and release commands inside the maintained Rust image.
+- Keep command behavior and documentation synchronized when targets change.
+
+## Key rules
+
+- Required targets include build, test, release, docker, clean, and help.
+- Use the exact target semantics and environment variables specified by PART 26.
+- Makefile is for local development; CI uses explicit provider-native commands.
+
+For complete details, see AI.md PART 26.

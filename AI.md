@@ -449,7 +449,7 @@ permission rules, business invariants. The HOW lives in AI.md PARTS 0-36; PART 3
 |------|-------------|
 | **musl target** | ALWAYS. No exceptions. Pure static binary via `--target x86_64-unknown-linux-musl` / `aarch64-unknown-linux-musl`. |
 | **Single static binary** | All assets embedded with `rust-embed` |
-| **7 platforms required** | linux, darwin, windows × amd64/arm64; freebsd × amd64 (freebsd/arm64 is Go-only — Rust Tier 3; darwin is pure-Rust/bundled-C only — no Apple SDK in the build image, so macOS-framework-linking crates cannot build) |
+| **6 platforms required** | linux and darwin × amd64/arm64; windows × amd64 (windows/arm64 is paused until the `casjaysdev/rust` image links `aarch64-pc-windows-gnullvm`: `dockersrc/rust/TODO.AI.md`); freebsd × amd64 (freebsd/arm64 is Go-only — Rust Tier 3; darwin is pure-Rust/bundled-C only — no Apple SDK in the build image, so macOS-framework-linking crates cannot build) |
 | **Binary naming** | `{project_name}-{os}-{arch}` (windows adds `.exe`) |
 | **NEVER use -musl suffix** | Alpine builds are NOT musl-specific |
 | **Build source** | ALWAYS `./src` directory |
@@ -483,8 +483,8 @@ Use the same `--config` argument with `zigbuild` for cross-target release builds
 
 | Command | Purpose | Output Location | When to Use |
 |---------|---------|-----------------|-------------|
-| `make build` | **Debug binaries** | `$PROJECT_TMP_DIR/rust/bin/` (all 7 platforms) | Active coding, debugging, verification |
-| `make release` | **Production binaries** | `$PROJECT_TMP_DIR/rust/release/` (all 7 platforms) | Check the production artifacts locally |
+| `make build` | **Debug binaries** | `$PROJECT_TMP_DIR/rust/bin/` (all 6 platforms) | Active coding, debugging, verification |
+| `make release` | **Production binaries** | `$PROJECT_TMP_DIR/rust/release/` (all 6 platforms) | Check the production artifacts locally |
 | `make test` | **Phase 1 — Toolchain Gate** | Coverage report | Before commits; after code changes |
 
 | NEVER (locally) | ALWAYS (Makefile targets) |
@@ -1029,7 +1029,7 @@ The `release` job already has `contents: write` to push assets — this covers t
 --status                     # Show status and health (exit 0=healthy, 1=unhealthy)
 --service {start,restart,stop,reload,--install,--uninstall,--disable,--help}
 --daemon                     # Daemonize (detach from terminal)
---maintenance {backup,restore,update,mode,setup,setup-token,pgp,security,secret,token,data,compliance,scheduler,email,tor,--help} [optional-file-or-setting-or-action]
+--maintenance {backup,restore,update,mode,setup,setup-token,pgp,security,secret,token,scheduler,--help} [optional-file-or-setting-or-action]
 --update [check|yes|branch {stable|beta|devel}]  # branch selection is server-mode only; clients follow the connected server
 ```
 
@@ -1256,7 +1256,7 @@ Quick reference: Accept `yes/no`, `true/false`, `1/0`, `on/off`, `enable/disable
 | Put Dockerfile in project root | Put in `docker/Dockerfile` |
 | Use .env files | Hardcode sane defaults in docker-compose |
 | Run docker-compose in project dir | Use temp directory workflow |
-| Skip platforms in releases | Build all 7 platforms |
+| Skip platforms in releases | Build all 6 platforms |
 | Use Makefile in CI/CD | Explicit commands with env vars |
 | Modify ENTRYPOINT/CMD | Customize via entrypoint.sh |
 | Use `unwrap()` in production code | Use `?` operator and proper error types |
@@ -1376,8 +1376,8 @@ Quick reference: Accept `yes/no`, `true/false`, `1/0`, `on/off`, `enable/disable
 | `.cursor/settings.json` | ✓ | Cursor personal settings — gitignored |
 | `.windsurf/rules/` | — | Windsurf team config — **committed** |
 | `.windsurf/settings.json` | ✓ | Windsurf personal settings — gitignored |
-| `.aider/` | ✓ | Aider AI configuration — committed (regenerated whenever AI.md changes) |
-| `.ai/` | ✓ | Generic AI configuration — committed (regenerated whenever AI.md changes) |
+| `.aider/` | — | Aider AI configuration — **committed** (team config, regenerated whenever AI.md changes) |
+| `.ai/` | — | Generic AI configuration — **committed** (team config, regenerated whenever AI.md changes) |
 
 **Rule:** team config (rules, agents, hooks, shared settings) is committed; personal overrides, credentials, cache, and lock files are gitignored.
 
@@ -1753,7 +1753,7 @@ On EVERY new conversation or after "context compacted" message:
 7. Create premium tiers → All features free, no paywalls
 8. Use Makefile in CI/CD → Explicit commands only
 9. Guess or assume values that a command can produce → Run the command (`date`, `basename "$PWD"`, `git config user.email`, `git rev-parse --short=7 HEAD`, `uname -m`, etc.) — when no command applies, read spec or ask user
-10. Skip platforms → Build all 7 (linux/darwin/windows × amd64/arm64, freebsd × amd64)
+10. Skip platforms → Build all 6 (linux/darwin × amd64/arm64, windows × amd64, freebsd × amd64)
 11. Client-side rendering (React/Vue) → Server-side Askama templates
 12. Add JavaScript for anything HTML5+CSS already does (forms, validation, show/hide, dialogs, tabs) → JS is a LAST RESORT; every `<script>` must name a capability impossible without it; default answer to "add JS?" is NO (PART 16)
 13. Let long strings break mobile → Use word-break CSS
@@ -1932,7 +1932,6 @@ Both files use the same structure. Settings are merged: `settings.local.json` ov
       "Edit(~/Projects/**/.git/COMMIT_MESS)",
       "Edit(**/.git/COMMIT_MESS)",
       "Edit(**/.git/COMMIT_EDITMSG)",
-      "Edit(**/AI.md)",
       "Edit(**/CLAUDE.md)",
       "Edit(**/IDEA.md)",
       "Edit(**/SPEC.md)",
@@ -1956,6 +1955,7 @@ Both files use the same structure. Settings are merged: `settings.local.json` ov
       "WebSearch"
     ],
     "deny": [
+      "Edit(**/AI.md)",
       "Bash(git commit *)",
       "Bash(git push *)",
       "Bash(rm -rf *)",
@@ -1989,6 +1989,7 @@ Both files use the same structure. Settings are merged: `settings.local.json` ov
       }
     ]
   },
+  "env": {}
 }
 ```
 
@@ -2322,7 +2323,7 @@ This distinction exists for clarity. When referring to OS-level resources that b
 | **API Token** | Authentication credential for API access - prefixed by holder (`adm_`, `usr_`, `org_`; the metrics scraper credential is `mtr_`) |
 | **Owner (agents, tokens)** | The admin, user or org that owns an agent or a token. Not the API/HYBRID "owner token", which is the `own_` credential of a resource owner |
 | **Operator Token** | The built-in admin token `server.token`, kept in `secrets.yml`; an admin token like any other, and the only one that works without the database |
-| **Agent Token** | An `adm_`, `usr_` or `org_` token with scope `agent`: it may only register, send heartbeats, report for its own agent and download the agent binary |
+| **Agent Token** | An `adm_`, `usr_` or `org_` token with scope `agent`: it may only register, send heartbeats, report for its own agent, poll its own signed instructions and download the agent binary |
 | **Rate Limiting** | Server protection against abuse/DDoS - NOT usage limits for monetization (we never do that) |
 | **Background Job** | Server-side scheduled or queued task (backup, sync, cleanup) - managed by internal scheduler, NOT cron |
 | **Primary Election** | Process where cluster nodes elect a Primary Node for cluster-wide tasks |
@@ -2379,7 +2380,7 @@ This distinction exists for clarity. When referring to OS-level resources that b
 |------|------------|
 | **Server Web Setup** | Web-based setup flow at `/server/{admin_path}/setup` (HTML pages served by server, accessed in browser) - creates Primary Admin, customizes branding |
 | **CLI Setup Wizard** | Built-in TUI/GUI wizard in CLI binary - prompts for server URL, tests connection, saves config (CLI is the ONLY binary with a built-in wizard) |
-| **Setup Token** | One-time 32-char hex token generated on first run and required for web setup; disclose only once on an interactive operator TTY, never through logs, files, service-manager capture, or non-interactive stdout |
+| **Setup Token** | One-time 32-char hex token generated on first run and required for web setup; disclose the plaintext only once on an interactive operator TTY, never through logs, files, service-manager capture, or non-interactive stdout; only its SHA-256 hash is stored (`{config_dir}/setup_token.txt`) |
 
 **Setup Token Storage (file-based):**
 - File: `{config_dir}/setup_token.txt` (contains SHA-256 hash of token)
@@ -5437,6 +5438,8 @@ For code that runs in the application, NEVER use bare `/path` where an ABSOLUTE 
 - Webhooks need full URLs
 - API responses with links (HATEOAS)
 
+**When no origin resolves** (`BuildAbsoluteURL`/`build_absolute_url` answers false): an email link is not built, the message is NOT sent and one WARN names the missing origin; an OAuth callback makes that provider's sign-in unavailable with an admin notice (the server still starts); Swagger/OpenAPI omits `servers` (relative URLs); a page link falls back to the bare path. Nothing ever emits an absolute URL with an empty host.
+
 **Rust examples:**
 
 ```rust
@@ -5995,15 +5998,15 @@ For Rust projects, use `Cargo.toml` and license scanning tools:
 
 ```bash
 # List all dependencies
-# cargo-deny and cargo-license are pre-installed in casjaysdev/rust:latest — no cargo install needed
+# cargo-deny is pre-installed in casjaysdev/rust:latest — no cargo install needed (the image has no cargo-license)
 # All cargo invocations run inside the container using the docker run form used throughout this spec
 $RUST_DOCKER casjaysdev/rust:latest cargo tree
 
 # Use cargo-deny for license checking (recommended)
 $RUST_DOCKER casjaysdev/rust:latest cargo deny check licenses
 
-# Use cargo-license for a full report
-$RUST_DOCKER casjaysdev/rust:latest cargo license --json > licenses.json
+# Full report: every license with the crates that use it (JSON)
+$RUST_DOCKER casjaysdev/rust:latest cargo deny list --format json > licenses.json
 ```
 
 For Node.js projects:
@@ -6174,7 +6177,7 @@ echo "All licenses are compatible"
 
 # Generate license report
 echo "Generating license report..."
-cargo license --json > licenses.json
+cargo deny list --format json > licenses.json
 
 echo "License report saved to licenses.json"
 echo ""
@@ -6287,7 +6290,6 @@ This is guidance, not a blanket license determination. Evaluate the exact work a
 - MIT License Template: https://opensource.org/licenses/MIT
 - License Compatibility: https://www.gnu.org/licenses/license-compatibility.html
 - cargo-deny: https://github.com/EmbarkStudios/cargo-deny
-- cargo-license: https://github.com/onur/cargo-license
 - OSI Approved Licenses: https://opensource.org/licenses
 
 ---
@@ -6884,7 +6886,7 @@ cd /path/to/project && docker build -f docker/Dockerfile .
 | OS | Required |
 |----|----------|
 | Linux | YES |
-| FreeBSD | YES (amd64 is the required build target; arm64 is excluded: `aarch64-unknown-freebsd` is a Rust Tier 3 target, so the matrix is 7 platforms) |
+| FreeBSD | YES (amd64 is the required build target; arm64 is excluded: `aarch64-unknown-freebsd` is a Rust Tier 3 target, so the matrix is 6 platforms) |
 | OpenBSD, NetBSD | No required build: the BSD paths and `doas` rules apply to a build someone makes for them, and no architecture is required |
 | macOS (Intel and Apple Silicon) | YES |
 | Windows | YES |
@@ -6979,7 +6981,7 @@ edition = "2021"
 
 **⚠️ SAML crate maturity note (`saml` / danielkov/saml):**
 - This is the only pure-Rust, static-musl-compatible SAML 2.0 toolkit available; the more established `samael` crate was rejected because its `xmlsec` feature links the `xmlsec1` C library, breaking the fully-static-musl requirement.
-- As of this writing the crate is **v0.0.1-alpha** with a small community (repo has 2 GitHub stars) and explicitly makes **no claim of "production ready" or "battle-tested"** in its own documentation. There is no formal third-party security audit.
+- As of this writing the crate is **0.1.0-alpha.5** (prerelease only, no stable release; the `"*"` selector used for every other dependency cannot resolve it, so `saml` is the one dependency pinned to an explicit prerelease version, committed with `Cargo.lock`) with a small community (repo has 2 GitHub stars) and explicitly makes **no claim of "production ready" or "battle-tested"** in its own documentation. There is no formal third-party security audit.
 - It IS tested against an interop corpus covering 8 major IdPs (Okta, Microsoft Entra ID, Auth0, Google Workspace, OneLogin, Keycloak, ADFS, Shibboleth), ships fuzzing harnesses, has active CI, and documents its own threat model — meaningfully more diligence than a typical alpha crate, but still pre-1.0.
 - This is a deliberate, user-approved tradeoff: static-musl compatibility over crate maturity. Pin the exact version in `Cargo.lock`, monitor the upstream repo for security-relevant commits, and re-evaluate if a mature pure-Rust alternative or a production-ready release appears.
 - No system-dependency exception is needed — SAML-enabled builds remain fully static musl, same as every other feature.
@@ -7071,8 +7073,10 @@ async fn open_db(path: &str) -> Result<SqlitePool, sqlx::Error> {
 **Cargo.toml:**
 ```toml
 [dependencies]
-sqlx = { version = "*", features = ["sqlite", "runtime-tokio-rustls", "migrate"] }
+sqlx = { version = "0.9", features = ["sqlite", "runtime-tokio", "migrate"] }
 ```
+
+**SQLx features and the SQLite binding.** SQLx 0.9 has no `runtime-tokio-rustls` feature: the runtime is `runtime-tokio` and TLS is chosen separately (`tls-rustls-ring-webpki`, needed only for the PostgreSQL and MySQL drivers). SQLx 0.9 accepts any `libsqlite3-sys` from 0.30.1 up to (not including) 0.41, so a stale `Cargo.lock` can keep a vulnerable one: the lockfile MUST resolve `libsqlite3-sys` 0.39.0 or newer (the fix for RUSTSEC-2026-0459, SQLite 3.54), and `cargo deny check advisories` fails the build otherwise. Pin it with `cargo update -p libsqlite3-sys`; never ignore the advisory and never stay on SQLx 0.8, which resolves 0.30.1.
 
 ### libSQL Driver
 
@@ -7192,7 +7196,7 @@ panic = "unwind"
 
 [dependencies]
 # Database drivers
-sqlx = { version = "*", features = ["sqlite", "postgres", "mysql", "runtime-tokio-rustls", "migrate"] }
+sqlx = { version = "0.9", features = ["sqlite", "postgres", "mysql", "runtime-tokio", "tls-rustls-ring-webpki", "migrate"] }
 # libSQL/Turso (remote)
 libsql = "*"
 # MSSQL
@@ -7234,8 +7238,10 @@ openidconnect = "*"
 oauth2 = "*"
 # LDAP/AD
 ldap3 = "*"
-# SAML 2.0 Service Provider (behind the `saml` feature; pure Rust, fully static musl)
-saml = { version = "*", optional = true }
+# SAML 2.0 Service Provider (behind the `saml` feature; pure Rust, fully static musl).
+# The crate is prerelease-only: `"*"` never selects a prerelease and fails to resolve, so name the
+# exact prerelease. Raise it deliberately (and re-run the SAML interop tests) when a newer one ships.
+saml = { version = "0.1.0-alpha.5", optional = true }
 # Cookie sessions
 tower-sessions = "*"
 
@@ -8353,7 +8359,7 @@ server:
 
 | Rule | Behavior |
 |------|----------|
-| **Node-local and shared keys** | NODE-LOCAL keys: `server.port`, `server.address`, `server.fqdn`, `server.mode`, `server.api_version`, `server.baseurl`, `server.pidfile`, `server.daemonize`, `server.debug.*` (the debug SETTINGS), `server.database`, `server.cache`, `server.ssl`, `server.trusted_proxies`. Every other key, project-defined sections and `server.cluster.prune_after` included, is SHARED. Credentials (`secrets.yml`) are not part of this sync: they are shared through the separate encrypted secrets sync ("Secrets File" → Cluster Mode) |
+| **Node-local and shared keys** | NODE-LOCAL keys: `server.port`, `server.address`, `server.fqdn`, `server.mode`, `server.api_version`, `server.baseurl`, `server.pidfile`, `server.daemonize`, `server.debug.*` (the debug SETTINGS), `server.database`, `server.cache`, `server.ssl`, `server.trusted_proxies`, and every `server.cluster.*` key EXCEPT `server.cluster.prune_after`: a node's own identity and membership (`server.cluster.node_id`, `server.cluster.display_name`, `server.cluster.public_url`, `server.cluster.enabled`) belong to that node and are never taken from the database, so a shared value can never overwrite a node's distinct ID. Every other key, project-defined sections and `server.cluster.prune_after` included, is SHARED. Credentials (`secrets.yml`) are not part of this sync: they are shared through the separate encrypted secrets sync ("Secrets File" → Cluster Mode) |
 | **`server.d/cluster.yml`** | Generated by the node from the database: every shared key, written atomically (temporary file, fsync, rename), `0600`, starting with the fixed comment `# Generated from the cluster database. Do not edit: change shared settings in the admin panel, the CLI or the API.` It is applied after every other drop-in whatever its name sorts as, so a shared value is the same on every node. A shared key that a node-local file (`server.yml` or a hand-written drop-in) also sets is shadowed by it: the startup log names each such key once (warning), and changing it there has no effect |
 | **Initialization** | The first node to reach an EMPTY database takes the initialization lock (an advisory lock in PostgreSQL and MySQL, `sp_getapplock` with `@LockOwner = 'Session'` in MSSQL; SQLite is Single Instance and has no `srv_config`, so it has no initialization lock) and writes its running, merged value of every SHARED key into the `srv_config` table, one row per dotted key (`updated_by: node:{id}`), then releases the lock. Every other node finds the table filled, so all nodes start from the same settings |
 | **Changes** | The admin panel, the CLI and the API write a SHARED key to the database first; then every node regenerates its `server.d/cluster.yml` ("Sync to file"). A NODE-LOCAL key is written to the node's own file that supplies it (PART 5 → "Configuration Files") |
@@ -8421,7 +8427,7 @@ There is no `_cache` block: `server.d/cluster.yml` is the last generated copy of
 | `branding.tagline` | `"The best app"` | 2025-01-15 10:30:00 |
 | `ssl.enabled` | `true` | 2025-01-15 09:00:00 |
 | `ssl.letsencrypt.enabled` | `true` | 2025-01-15 09:00:00 |
-| `rate_limit.requests` | `0` | 2025-01-14 15:00:00 |
+| `rate_limit.read.requests` | `120` | 2025-01-14 15:00:00 |
 
 **Cluster State Table:**
 
@@ -8475,7 +8481,7 @@ CREATE TABLE IF NOT EXISTS srv_cluster_state (
 | `scheduler_history` / `srv_scheduler_history` | Task execution history |
 | `backups` / `srv_backups` | Backup metadata |
 
-**User Tables (usr_* prefix in remote DB, or users.db in SQLite):**
+**User Tables (usr_* prefix in remote DB, or users.db in SQLite):** the schemas of this PART are written with the SQLite names (`totp_secrets`, `passkeys`, ...). In ONE shared remote database each table carries its prefix (`usr_totp_secrets`, `usr_passkeys`, ...) and every query resolves the table through one name function, so the schema, the repository queries and the migration rules are the same in both layouts. Authentication state is ONE set of tables per database, shared by admins and users through `user_type`; it is never split by account kind.
 
 | Table | Purpose |
 |-------|---------|
@@ -8492,6 +8498,7 @@ CREATE TABLE IF NOT EXISTS srv_cluster_state (
 | `recovery_keys` / `usr_recovery_keys` | Hashed recovery keys, one set per account, for TOTP and passkey accounts alike |
 | `recovery_acknowledgements` / `usr_recovery_acknowledgements` | Hashed single-use acknowledgement IDs binding a pending credential to its key set |
 | `passkeys` / `usr_passkeys` | WebAuthn/FIDO2 credentials |
+| `webauthn_users` / `usr_webauthn_users` | The stable WebAuthn user handle of each account per relying-party ID |
 | `trusted_devices` / `usr_trusted_devices` | Remembered 2FA devices |
 | `user_sessions` / `usr_user_sessions` | User web sessions |
 | `custom_domains` / `usr_custom_domains` | User/org custom domains with SSL (optional) |
@@ -8603,10 +8610,13 @@ pub fn parse_bool(s: &str, default_val: bool) -> Result<bool, BoolParseError> {
     Err(BoolParseError::InvalidValue(s))
 }
 
-// must_parse_bool parses a string into a boolean, panicking on invalid value.
-// Use only during initialization where invalid config should halt startup.
-pub fn must_parse_bool(s: &str, default_val: bool) -> bool {
-    parse_bool(s, default_val).unwrap_or_else(|e| panic!("{}", e))
+// parse_bool_or_default parses a string into a boolean. An invalid value logs ONE warning
+// naming the setting and yields the default: configuration never stops startup ("Startup Never Fails").
+pub fn parse_bool_or_default(name: &str, s: &str, default_val: bool) -> bool {
+    parse_bool(s, default_val).unwrap_or_else(|e| {
+        tracing::warn!("invalid {} value ({}); using the default {}", name, e, default_val);
+        default_val
+    })
 }
 
 // is_truthy returns true if the string is a truthy value.
@@ -8628,14 +8638,13 @@ pub fn is_falsy(s: &str) -> bool {
 
 ```rust
 use std::env;
-use crate::config::{parse_bool, must_parse_bool, is_truthy};
+use crate::config::{parse_bool, parse_bool_or_default, is_truthy};
 
 // Environment variables
-let debug = must_parse_bool(&env::var("DEBUG").unwrap_or_default(), false);
+let debug = parse_bool_or_default("DEBUG", &env::var("DEBUG").unwrap_or_default(), false);
 
 // Config file values (after YAML/JSON deserialize to string)
-let ssl_enabled = parse_bool(&cfg.ssl.enabled, false)
-    .map_err(|e| anyhow::anyhow!("invalid ssl.enabled value: {}", e))?;
+let ssl_enabled = parse_bool_or_default("ssl.enabled", &cfg.ssl.enabled, false);
 
 // CLI flags (custom parsing)
 if is_truthy(&flag_value) {
@@ -8694,6 +8703,7 @@ impl CreateResourceRequest {
 | `TERM` | Terminal type; `TERM=dumb` forces CLI mode and blocks configured ANSI color and all emojis. On a TTY, only explicit CLI `--color=on` restores ANSI color (never under a non-empty `NO_COLOR`); it never enables emojis or other terminal features |
 | `DOMAIN` | FQDN override (highest priority for hostname resolution; a comma-separated list names every domain, the first being the primary) |
 | `HOSTNAME` | Set by the operating system or the container runtime, never by the operator for this app: read only as the hostname fallback after `os.Hostname()` ("URL Variable Resolution"), never stored |
+| `PUBLIC_ORIGIN` | Optional absolute origin for links that must NOT follow the request host (user activation links, see Admin user creation): same as `server.public_origin`, and the config key wins when both are set. No path, query, fragment or userinfo; HTTPS for clearnet. Unset: the first valid hostname in `DOMAIN` with HTTPS; neither: `503 PUBLIC_ORIGIN_REQUIRED` |
 | `PORT` | Listen port (same format as `--port`): precedence is the `--port` flag, then `PORT`, then the early config peek of `server.port`, then the context default. In a container this is the one listener override: one value that is a single port or the dual `{http},{https}` form |
 | `LISTEN` | Listen address: precedence is the `--address` flag, then `LISTEN`, then the early config peek of `server.address`, then `[::]` |
 | `MODE` | `production` (default; shortcut `prod`) · `development` (shortcuts `dev`, `devel`) · `debug` (explicit opt-in only) |
@@ -8852,7 +8862,7 @@ Wherever this specification says a setting is set "in `server.yml`", it means th
 
 | Rule | Behavior |
 |------|----------|
-| **Keys** | Only these, for every one the project has: `server.token`; `server.security.encryption_key` and `server.security.encryption_key_version`; `server.notifications.email.smtp.password`; `server.cache.password`; `server.builds.egress_proxy_token`; `server.database.password` and `server.database.token`; `server.database.url` and `server.cache.url` (each only while the URL carries a credential); `server.pages.contact.captcha_secret_key`; `server.ssl.letsencrypt.dns_credentials`; `data.cve.api_key`; `server.backup.encryption_password`; `server.metrics.auth.tokens.{prometheus,grafana,loki}`; `server.logs.remote.loki.auth.{bearer_token,username,password}`; every webhook URL and its `_secret` under `server.contact.{role}.webhooks`; `server.auth.ldap.providers[].bind_password`; `server.auth.saml.providers[].sp_private_key_pem` (the SAML SP private key the server GENERATES when the provider has `auto_generate_cert: true`, stored encrypted at rest as `enc:v1:` and included in backups; with `auto_generate_cert: false` the operator's key stays in the file named by `sp_key_path` and nothing is stored under this key); `server.auth.oidc.providers[].client_secret` (each written as an entry that holds the provider's `name` and the secret field; "Configuration Files" → Merge joins it to the provider by `name`); and every PROJECT-SPECIFIC server-level credential (a billing provider key, a notification channel token, an OAuth client secret, a third-party API key) under its own dotted key, which the project lists as a secret key in IDEA.md `## Business logic`, so it gets every rule of this table. `secrets.yml` holds SERVER settings only: credentials that belong to a user or an organization (their tokens, their own webhooks and channel settings) are never in it; they live in the database, encrypted at rest (PART 11). `server.tokens.*` is token policy, not a secret. Every other key may live in `server.yml` or any drop-in ("Configuration Files"); a non-credential key found in `secrets.yml` is ignored with ONE warning naming it (it never overrides a drop-in or `server.yml`) and is left in the file for the operator to move |
+| **Keys** | Only these, for every one the project has: `server.token`; `server.security.encryption_key` and `server.security.encryption_key_version`; `server.notifications.email.smtp.password`; `server.cache.password`; `server.builds.egress_proxy_token`; `server.database.password` and `server.database.token`; `server.database.url` and `server.cache.url` (each only while the URL carries a credential); `server.pages.contact.captcha_secret_key`; `server.ssl.letsencrypt.dns_credentials`; `data.cve.api_key`; `server.backup.encryption_password`; `server.metrics.auth.tokens.{prometheus,grafana,loki}`; `server.logs.remote.loki.auth.{bearer_token,username,password}`; every webhook URL and its `_secret` under `server.contact.{role}.webhooks`; `server.auth.ldap.providers[].bind_password`; `server.agents.signing_key` (the Ed25519 key that signs server-to-agent instructions, "Server-to-Agent Instructions"); `server.auth.saml.providers[].sp_private_key_pem` and its staged `sp_private_key_pem_next` during a rotation overlap (the SAML SP private key the server GENERATES when the provider has `auto_generate_cert: true`, stored encrypted at rest as `enc:v1:` and included in backups; with `auto_generate_cert: false` the operator's key stays in the file named by `sp_key_path` and nothing is stored under this key); `server.auth.oidc.providers[].client_secret` (each written as an entry that holds the provider's `name` and the secret field; "Configuration Files" → Merge joins it to the provider by `name`); and every PROJECT-SPECIFIC server-level credential (a billing provider key, a notification channel token, an OAuth client secret, a third-party API key) under its own dotted key, which the project lists as a secret key in IDEA.md `## Business logic`, so it gets every rule of this table. `secrets.yml` holds SERVER settings only: credentials that belong to a user or an organization (their tokens, their own webhooks and channel settings) are never in it; they live in the database, encrypted at rest (PART 11). `server.tokens.*` is token policy, not a secret. Every other key may live in `server.yml` or any drop-in ("Configuration Files"); a non-credential key found in `secrets.yml` is ignored with ONE warning naming it (it never overrides a drop-in or `server.yml`) and is left in the file for the operator to move |
 | **Generated** | When one of these keys is empty or missing at start, the server generates it BEFORE it serves anything, writes it to `secrets.yml` (atomic, `0600`) and records `config.secret_generated` (the key name only) in `audit.log`: `server.token`; `server.security.encryption_key` (with `encryption_key_version: 1`); `server.metrics.auth.tokens.prometheus`, `.grafana`, and `.loki`; and a `server.contact.{role}.webhooks.{transport}_secret` whenever its webhook URL `server.contact.{role}.webhooks.{transport}` is set. A nonempty `server.token` that fails the exact required `adm_` plus 32 random base62 characters format is preserved, never replaced automatically, and the server still starts: operator authentication fails closed and health is `degraded` with `server_token_invalid` in `degraded_reasons`; the log names the key, never the value. To repair, the operator removes only that key from `secrets.yml` and restarts, which generates and discloses a replacement once. `server.token` is an `adm_` token and each metrics service token an `mtr_` token, each plus 32 random base62 characters ("Token Catalogue") and the encryption key is 32 random bytes. Only `server.token` is printed, once, to the console at first creation ("First-start disclosure") and never logged; every other value is read from `secrets.yml` |
 | **Never generated** | Credentials that someone else issues stay empty until the operator sets them: `server.notifications.email.smtp.password`, `server.cache.password`, `server.builds.egress_proxy_token`, `server.database.password` and `server.database.token`, `server.database.url` and `server.cache.url` with a credential in them, `server.pages.contact.captcha_secret_key`, `server.ssl.letsencrypt.dns_credentials`, `data.cve.api_key`, `server.backup.encryption_password`, the LDAP bind password, the OIDC client secret, the webhook URLs and every project-specific credential; remote Loki credentials (`server.logs.remote.loki.auth.bearer_token`, `.username` and `.password`) |
 | **Rotation** | Blank a generated key in `secrets.yml` and restart: a new value is generated. `--maintenance secret rotate {name}` rotates `installation_secret` or the encryption key with their grace periods (PART 11); those are the only two with a manual rotation, while `cookie_signing_key` and `csrf_token_secret` rotate automatically and any other name is rejected with a usage error |
@@ -9914,6 +9924,8 @@ Before proceeding, confirm you understand:
 | **Debug** | `debug` | `false` | Debug-mode diagnostics with `/debug/*` explicitly off (`MODE=debug DEBUG=false`) |
 | **Debug + Endpoints** | `debug` | `true` | Full diagnostics (the default when `MODE=debug` and `DEBUG` unset) |
 
+**How the table maps to code.** The Mode column is the INPUT word (`--mode`, `MODE`, `server.mode`); the code has one `AppMode` enum with exactly three values, `Production`, `Development` and `Debug`, and the Debug column is the separate debug flag. `debug` as the input selects `AppMode::Debug` and defaults the flag on; an explicit `--debug` flag or non-empty `DEBUG` (true OR false) always wins over that default, in either order of reading, which is how `MODE=debug DEBUG=false` gives the Debug row. Debug mode behaves as development mode (`is_app_mode_dev()`/`IsAppModeDev()` is true for both) with the verbosity of "Debug Mode", and the banner and API report only `production` or `development`, plus ` [debugging]` when the flag is on: the input word `debug` is never reported as a third mode name.
+
 ## Production Mode (Default)
 
 | Setting | Behavior |
@@ -10370,18 +10382,23 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 static CURRENT_MODE: AtomicU8 = AtomicU8::new(0);
 static DEBUG_ENABLED: AtomicBool = AtomicBool::new(false);
+// True once --debug or DEBUG set the flag explicitly; MODE=debug then no longer changes it
+static DEBUG_EXPLICIT: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum AppMode {
     Production = 0,
     Development = 1,
+    // MODE=debug: development behavior plus maximum verbosity; the debug flag is separate
+    Debug = 2,
 }
 
 impl std::fmt::Display for AppMode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             AppMode::Development => write!(f, "development"),
+            AppMode::Debug => write!(f, "debug"),
             AppMode::Production => write!(f, "production"),
         }
     }
@@ -10391,11 +10408,10 @@ impl std::fmt::Display for AppMode {
 pub fn set_app_mode(m: &str) {
     let mode = match m.to_lowercase().as_str() {
         "dev" | "devel" | "development" => AppMode::Development,
-        // Alias: development mode + debug on
-        // (an explicit --debug flag or DEBUG env var still wins)
+        // Debug mode: defaults the debug flag on; an explicit --debug flag or DEBUG env var still wins
         "debug" => {
-            set_debug_enabled(true);
-            AppMode::Development
+            set_debug_default(true);
+            AppMode::Debug
         }
         _ => AppMode::Production,
     };
@@ -10403,10 +10419,19 @@ pub fn set_app_mode(m: &str) {
     update_profiling_settings();
 }
 
-/// Enable or disable debug mode
+/// Set the debug flag explicitly (--debug or DEBUG); this always wins over MODE=debug
 pub fn set_debug_enabled(enabled: bool) {
+    DEBUG_EXPLICIT.store(true, Ordering::Relaxed);
     DEBUG_ENABLED.store(enabled, Ordering::Relaxed);
     update_profiling_settings();
+}
+
+/// Set the debug flag's default (MODE=debug); ignored once the flag was set explicitly
+fn set_debug_default(enabled: bool) {
+    if !DEBUG_EXPLICIT.load(Ordering::Relaxed) {
+        DEBUG_ENABLED.store(enabled, Ordering::Relaxed);
+        update_profiling_settings();
+    }
 }
 
 /// Apply profiling settings based on current debug state
@@ -10419,12 +10444,14 @@ fn update_profiling_settings() {
 pub fn get_current_app_mode() -> AppMode {
     match CURRENT_MODE.load(Ordering::Relaxed) {
         1 => AppMode::Development,
+        2 => AppMode::Debug,
         _ => AppMode::Production,
     }
 }
 
+/// Debug mode behaves as development mode plus diagnostics ("Everything else: as Development Mode")
 pub fn is_app_mode_dev() -> bool {
-    get_current_app_mode() == AppMode::Development
+    matches!(get_current_app_mode(), AppMode::Development | AppMode::Debug)
 }
 
 pub fn is_app_mode_prod() -> bool {
@@ -10437,7 +10464,12 @@ pub fn is_debug_enabled() -> bool {
 
 /// Return mode string with optional debug suffix
 pub fn get_app_mode_string() -> String {
-    let s = get_current_app_mode().to_string();
+    // the banner and the API report two modes: Debug is shown as development
+    let s = match get_current_app_mode() {
+        AppMode::Production => "production",
+        AppMode::Development | AppMode::Debug => "development",
+    }
+    .to_string();
     if is_debug_enabled() {
         format!("{s} [debugging]")
     } else {
@@ -10450,13 +10482,12 @@ pub fn from_env() {
     if let Ok(m) = std::env::var("MODE") {
         set_app_mode(&m);
     }
-    // ALL boolean parsing MUST go through config::is_truthy() (full truthy set)
-    if std::env::var("DEBUG")
-        .ok()
-        .map(|v| crate::config::is_truthy(&v))
-        .unwrap_or(false)
-    {
-        set_debug_enabled(true);
+    // ALL boolean parsing MUST go through config::is_truthy() (full truthy set); a non-empty
+    // DEBUG is explicit in both directions (DEBUG=false keeps the flag off under MODE=debug)
+    if let Ok(v) = std::env::var("DEBUG") {
+        if !v.is_empty() {
+            set_debug_enabled(crate::config::is_truthy(&v));
+        }
     }
 }
 ```
@@ -11194,7 +11225,7 @@ pub fn print(b: &Banner) {
 | Binary | Default Name | Purpose | Key Flags |
 |--------|--------------|---------|-----------|
 | **Server** | `{project_name}` | Runs the HTTP server | `--config`, `--data`, `--port`, `--mode` |
-| **Agent** | `{project_name}-agent` | Reports to server (OPTIONAL: only when the project enables the PART 33 Agent) | `--server`, `--token-file`, `--config` |
+| **Agent** | `{project_name}-agent` | Reports to server (OPTIONAL: only when the project enables the PART 33 Agent) | `--server`, `--token-file`, `--org` (org tokens only), `--config` |
 | **Client** | `{project_name}-cli` | User interface to server | `--server`, `--token`, `--output` |
 
 **The agent exists only in a project that enables it (PART 33: a monitoring or remote-management project that collects from or acts on remote machines).** A project without it builds only the server and the client, and every rule in this specification that names the agent (shared flags, naming, User-Agent, environment variables, output policy) applies to the agent only where it exists.
@@ -11513,7 +11544,7 @@ NO_COLOR=1 {project_name} --status | grep -E '✅|❌|⚠️|🚀'
 --color {auto|on|off}
 # Language for output (default: auto, from LANG env)
 --lang {code}
---maintenance {backup,restore,update,mode,setup,setup-token,pgp,security,secret,token,data,compliance,scheduler,email,tor,--help} [optional-file-or-setting-or-action]
+--maintenance {backup,restore,update,mode,setup,setup-token,pgp,security,secret,token,scheduler,--help} [optional-file-or-setting-or-action]
 # Check/perform updates
 --update [check|yes|branch {stable|beta|devel}|--help]  # branch selection is server-mode only; clients follow the connected server
 # Shell integration
@@ -12203,10 +12234,10 @@ PHASE 5: Server startup (actual server start)
 | **No extra console lines** | Nothing but the banner (step 20) and log lines is written to the console at startup. "Ready", "Documentation" and "feature enabled" announcements are NOT separate lines: the banner carries the URLs, and a feature is logged once at INFO when it starts |
 | **The banner is one write** | The banner is built as ONE string and written with ONE write while holding the lock the logger uses (the process stdout lock, which the logger's console writer takes for every line), so no log line from any goroutine (Tor, I2P, scheduler, file watcher) can land between two banner lines. Work that finishes after step 20 is logged after the banner |
 | **Banner header** | `{appName} · {version}` always shows the version. The first-run state is the line after the banner, never a replacement for the version |
-| **Banner order** | The banner (step 20) follows the startup log lines and nothing credential- or setup-related comes before it: the `Admin token (shown once)` line (when this start generated `server.token`) and then the setup URL line follow the banner in the same write, and the setup token is never in console output except the TTY-only disclosure |
+| **Banner order** | One sequence, in this order: the startup log lines of steps 1–19, then the banner (step 20, one contiguous write), then the step 21 lines (`Listening on {address}:{port}`, `Mode`, `Tor`, `I2P`) and any work that finishes after step 20, then the main loop. Nothing credential- or setup-related comes before the banner: the `Admin token (shown once)` line (when this start generated `server.token`) and then the setup URL line follow the banner in the same write, and the setup token is never in console output except the TTY-only disclosure |
 | **Disabled is silent** | An optional feature that is not active logs nothing at INFO or above: I2P with `server.i2p.enabled: false` (step 17b: "skip entirely"), or a feature the project does not have. A missing Tor binary logs only the one INFO line of step 17 |
 | **Failure wording** | `Failed to start {feature}: {reason}` is only for an enabled feature that failed, logged ONCE at WARN (step 17: "log WARN, continue") |
-| **Tests** | A startup test captures the console and asserts: no emoji outside the banner, every log message appears once, the banner lines are contiguous, and a default start (I2P off) has no I2P line. A banner test renders every layout (Plain with stdout not a TTY, Boxed, Lines, Micro) and asserts the lines and their order from "Responsive Startup Banner", the `Server started on` timestamp format, no box and no emoji in Plain, no box line wider than the terminal, and the setup URL line right after the banner |
+| **Tests** | A startup test captures the console and asserts: no emoji outside the banner, every log message appears once, the banner lines are contiguous, the step 21 lines come after the banner and the step 1–19 lines before it, and a default start (I2P off) has no I2P line. A banner test renders every layout (Plain with stdout not a TTY, Boxed, Lines, Micro) and asserts the lines and their order from "Responsive Startup Banner", the `Server started on` timestamp format, no box and no emoji in Plain, no box line wider than the terminal, and the setup URL line right after the banner |
 
 ### Daemonization (--daemon flag)
 
@@ -13185,6 +13216,7 @@ server:
 
 - **Normal operation:** reads check the mirror first; writes go to the remote, then update the mirror
 - **Freshness and scope:** the mirror keeps one `cache_meta` row per mirrored table (`table_name`, `synced_at` in UTC written inside the batch transaction of a successful sync, and `watermark`, the highest `updated_at` already applied); `max_age` is measured from `synced_at`, so an older table is read from the remote while it is reachable. The mirrored set is every table of the standard schema except the rate-limit counters (memory only); `app_secrets` is mirrored ENCRYPTED ("Secrets while degraded" below); a table without an `updated_at` column is re-read in full each sync. A mirror that has never completed a sync is never served. The default path is `{data_dir}/db/cache.db`, the file is `0600` and its directory `0700`
+- **One namespace:** the mirror is ONE SQLite file for the whole remote database, so the server tables and the users tables share one namespace there. Table names are unique across both schemas (the same rule that lets the shared remote database hold them side by side under the `srv_` and `usr_` prefixes, "Table Prefixes in Shared Database"): a project's own table never reuses a name that the server or the users schema already defines, and a name that both would define (a `replication_*` table in each) gets its schema prefix in BOTH. The mirror uses the remote's table names unchanged and every scoped query resolves its table through the one name function, so a query never addresses a table of the other schema
 - **Degraded (remote unreachable):** the first remote call that fails with a connection error, or a failed `database_check` probe, switches the server to the mirror at once: `status` becomes `degraded` and every read and write is served by the mirror (the request that hit the error is retried there). Each write is applied to the mirror and appended, in the SAME local transaction, to the journal table `mirror_journal` (`seq` increasing, `table_name`, `row_key`, `op` `insert`/`update`/`delete`, `row_data` as JSON, `base_updated_at` = the row's `updated_at` before the write, `base_row` = the full row before the write as JSON (null for an insert), `written_at` UTC). Secret rotation is refused while degraded (PART 11 → "Rotation contract")
 - **Reconnect and full sync:** when the remote answers again: (1) the journal is replayed in `seq` order, each entry in its own remote transaction; an entry applies when the remote row's `updated_at` still equals `base_updated_at`, or, for a table without an `updated_at` column, when the remote row still equals `base_row` column by column (for an insert, in both cases, when the row is absent); otherwise the REMOTE value is kept and the entry is a conflict, recorded as audit event `database.sync_conflict` (table, row key, the local and remote `updated_at`; never a value of a secret or encrypted column) and counted for the recovery alert; an entry is removed from the journal only after its remote commit, so a crash resumes at the first unapplied `seq`; writes made during the replay are journaled and replayed in the same pass; (2) once the journal is empty, a FULL sync re-reads every mirrored table from the remote and replaces it in ONE local transaction per table (never incremental), and while it runs writes answer `503` with the `MAINTENANCE` error (`details.reason`: `database_sync`) and `Retry-After: 5`; (3) only then the server leaves `degraded`, writes go to the remote again, the audit log records `database.recovered` and the `database_recovered` notification is sent. The mirror file is never deleted or rebuilt while its journal is not empty
 - **Cluster Mode:** every node that loses the remote runs degraded on its own mirror and replays its own journal when the remote returns. When two nodes changed the same row, the first replay applies and changes the row, so the second is a conflict (on a versioned table its `updated_at` no longer equals `base_updated_at`; on a table without `updated_at` the row no longer equals `base_row`): the remote value stays and the lost change is recorded, the same as for one node.
@@ -13524,7 +13556,9 @@ CREATE TABLE IF NOT EXISTS admins (
     -- JSON array of group memberships
     groups      TEXT,
     -- Last OIDC/LDAP/SAML sync timestamp
-    last_sync   INTEGER
+    last_sync   INTEGER,
+    -- Set when the admin permanently dismisses the MFA reminder (NULL = reminders continue)
+    mfa_reminder_dismissed_at INTEGER
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_admins_username ON admins(username);
@@ -13638,6 +13672,8 @@ CREATE TABLE IF NOT EXISTS users (
     groups      TEXT,
     -- Last successful OIDC/LDAP/SAML sync timestamp
     last_sync   INTEGER,
+    -- Set when the user permanently dismisses the MFA reminder (NULL = reminders continue)
+    mfa_reminder_dismissed_at INTEGER,
     -- JSON for app-specific data
     metadata    TEXT
 );
@@ -13697,6 +13733,31 @@ CREATE TABLE IF NOT EXISTS user_consents (
     occurred_at     TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_user_consents_user_time ON user_consents(user_id, occurred_at);
+
+-- Data export/deletion requests (users.db, same database as users so the deletion transaction is one transaction).
+-- No foreign key to users: the row must outlive the account it deletes. subject_ref is the opaque subject ID.
+CREATE TABLE IF NOT EXISTS privacy_requests (
+    id            TEXT PRIMARY KEY,
+    kind          TEXT NOT NULL CHECK (kind IN ('export', 'delete')),
+    user_id       INTEGER,
+    subject_ref   TEXT NOT NULL,
+    status        TEXT NOT NULL CHECK (status IN ('queued', 'processing', 'ready', 'completed', 'failed', 'cancelled', 'expired')),
+    attempts      INTEGER NOT NULL DEFAULT 0,
+    claimed_at    INTEGER,
+    claimed_by    TEXT,
+    error_code    TEXT,
+    file_path     TEXT,
+    file_size     INTEGER,
+    run_after     INTEGER NOT NULL DEFAULT 0,
+    created_at    INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
+    updated_at    INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
+    finished_at   INTEGER
+);
+-- One active request per subject and kind: a repeated request returns the existing one.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_privacy_requests_active
+    ON privacy_requests(subject_ref, kind) WHERE status IN ('queued', 'processing');
+CREATE INDEX IF NOT EXISTS idx_privacy_requests_user ON privacy_requests(user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_privacy_requests_claim ON privacy_requests(status, run_after);
 
 -- Trigger to create preferences row when user is created
 -- (Or handle in application code - create on first access)
@@ -13931,6 +13992,12 @@ CREATE TABLE IF NOT EXISTS passkeys (
     transports      TEXT,
     -- Authenticator AAGUID
     aaguid          TEXT,
+    -- The relying-party ID the credential was registered for: its scope; it only authenticates for this rp_id
+    rp_id           TEXT NOT NULL,
+    -- The complete credential as the WebAuthn library serialized it (webauthn-rs `Passkey` as JSON: authenticator flags
+    -- such as backup eligibility and backup state, the signature counter and attestation); read back unchanged for every assertion. The columns
+    -- above are lookup copies; when they disagree with this JSON, the JSON wins
+    credential_json TEXT NOT NULL,
     -- pending_ack until the recovery keys are acknowledged (it cannot authenticate), then active
     state           TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('pending_ack', 'active')),
     -- Set while pending_ack (15 minutes), NULL once active; an expired pending passkey is deleted by token_cleanup
@@ -13940,6 +14007,22 @@ CREATE TABLE IF NOT EXISTS passkeys (
 );
 
 CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(user_type, user_id);
+
+-- ----------------------------------------------------------------------------
+-- WebAuthn users (the stable user handle of an account, per relying-party ID)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS webauthn_users (
+    -- admin or user
+    user_type   TEXT NOT NULL,
+    user_id     INTEGER NOT NULL,
+    rp_id       TEXT NOT NULL,
+    -- 32 random bytes, base64url: created by the first registration ceremony of the account for this rp_id, reused by every
+    -- later registration and login ceremony (so a passkey registered before a restart still authenticates after it), never changed
+    user_handle TEXT NOT NULL UNIQUE,
+    created_at  INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
+    PRIMARY KEY (user_type, user_id, rp_id)
+);
+-- Deleted with the account (and with its last passkey only when the account asks for it); never read for a password or TOTP login
 
 -- ----------------------------------------------------------------------------
 -- WebAuthn challenges (registration, login and reauthentication ceremonies)
@@ -14020,13 +14103,17 @@ CREATE TABLE IF NOT EXISTS recovery_acknowledgements (
     credential_id   TEXT NOT NULL,
     -- The recovery-key set it activates together with the credential (recovery_keys.set_id)
     set_id      TEXT NOT NULL,
+    -- SHA-256 over the set's key_hash values, sorted and joined by newlines, taken when the keys were shown; the consuming request
+    -- recomputes it from the stored set and compares in constant time, so a key changed inside an existing set never satisfies an old acknowledgement
+    set_digest  TEXT NOT NULL,
     -- The pending credential's expiry (15 minutes)
     expires_at  INTEGER NOT NULL,
     -- Single use: set by the consuming request in the same transaction that activates the credential and the set
     used_at     INTEGER
 );
 -- Acknowledgement: one transaction marks the row used, sets the credential active (totp_secrets.state or passkeys.state),
--- sets its key set active and deletes the account's previous set; an invalid, expired, used or mismatched ID changes nothing
+-- sets its key set active and deletes the account's previous set; an invalid, expired, used or mismatched ID (or a set whose digest no longer matches) changes nothing
+-- An upgraded table gains set_digest with ADD COLUMN (default ''); a row with an empty digest never verifies and is purged by token_cleanup, so an enrollment pending at upgrade time is simply started again
 -- token_cleanup deletes expired or used rows of webauthn_challenges, reauth_proofs and recovery_acknowledgements, expired pending totp_secrets and passkeys, and pending_ack recovery_keys sets older than 15 minutes
 
 -- ----------------------------------------------------------------------------
@@ -14749,7 +14836,11 @@ All templates, Swagger/OpenAPI, GraphQL, email links, etc. MUST use these resolv
 
 **`server.fqdn` is not a source.** The key records the host name detected at first run, for the operator's reference only; it never feeds `{fqdn}` and has no place in this order. To fix the public host name, set `DOMAIN`.
 
+**`server.public_origin` is the one configured override for links that must not depend on the request** (user activation links today): an absolute origin, shared across a cluster, read through the same resolver as the URL settings and refreshed on reload; it never replaces `{fqdn}` for page links. Env twin: `PUBLIC_ORIGIN`.
+
 **The request `Host` header (between priorities 1 and 2).** Priority 1 applies only when the TCP peer is a trusted proxy (PART 12 → "Trusted Proxies"); forwarded headers from any other peer are ignored. When no usable forwarded host exists, the request's own `Host` header is used when it is a valid hostname (RFC 1123, optional port) AND either `DOMAIN` is empty or the host is an entry of the `DOMAIN` list (or matches its inferred wildcard). A `Host` that is not in a non-empty `DOMAIN` list is NEVER copied into a URL, redirect, sitemap, feed, `robots.txt` or email link: the first `DOMAIN` entry is used instead (host-header injection defense). Priorities 2-7 apply when no request exists (the startup banner) or when this rule found nothing.
+
+**Own-origin trust (the `Origin` checks of MCP and WebSocket).** A check that asks whether an `Origin` is this server's OWN never compares it with the request `Host` alone: with `DOMAIN` empty the `Host` header is whatever the client sent, so a DNS-rebinding page whose name resolves to this server sends `Host: evil.example` with `Origin: http://evil.example`, and the two always match. The own-origin set is the origins (scheme, host and port) of: `server.public_origin`; every `DOMAIN` host; the Tor and I2P addresses when exposed; every host learned through a trusted proxy (PART 12 → "Trusted Proxies"); and, only while `DOMAIN` and `server.public_origin` are both empty, the node's self-identity: `localhost` and the loopback addresses, its system hostname, and the addresses configured on its own network interfaces. Each is taken with the listening port(s) and the schemes the listener serves. An `Origin` outside the set is not own, whatever the `Host` says, and the CORS `*` fallback never adds to it.
 
 **Public IP Detection:**
 - Uses `!ip.is_loopback() && !ip.is_private() && ip.is_global()` (requires `IpAddr::is_global` nightly) or manual RFC 1918 range checks on stable
@@ -14903,13 +14994,22 @@ pub fn get_url_vars(headers: &HeaderMap) -> (String, String, Option<u16>)
 
 /// Builds full URL with automatic port stripping.
 /// :80 and :443 are NEVER included in the returned string.
+/// When no host resolves (`fqdn` empty) it returns the bare path (a relative reference),
+/// never "proto://" followed by an empty host.
 pub fn build_url(headers: &HeaderMap, path: &str) -> String {
     let (proto, fqdn, port) = get_url_vars(headers);
+    if fqdn.is_empty() {
+        return path.to_string();
+    }
     match port {
         None => format!("{}://{}{}", proto, fqdn, path),
         Some(p) => format!("{}://{}:{}{}", proto, fqdn, p, path),
     }
 }
+
+/// `build_url` for a consumer that needs an ABSOLUTE URL (an email link, an OAuth callback,
+/// Swagger servers): `None` when no host resolved, and the consumer follows "When no origin resolves" below.
+pub fn build_absolute_url(headers: &HeaderMap, path: &str) -> Option<String>;
 
 /// Builds an absolute URL from configured settings only.
 /// Returns None when no safe origin can be resolved.
@@ -15984,7 +16084,9 @@ impl User {
 
 ### Moving Data Between Tables (the TOTP example)
 
-**When this specification moves fields from one table to another (TOTP: from `totp_*` columns on `admins` or `users` into the one `totp_secrets` table), the schema step migrates in place, idempotently, and never drops a column.** At start, in ONE transaction per source table: for every row whose legacy columns hold a value and that has no row in the new table yet, copy the values (an `enc:v1:` secret is copied as it is, never decrypted), then empty the legacy columns: `NULL` for a nullable column, the column's empty value (`''`, `0`) for a `NOT NULL` one, so no constraint changes and no table is rebuilt. A repeated start finds nothing left to copy. The legacy columns stay in the schema, empty, and no code reads or writes them ("Never drop a column"); a fresh install never creates them, so the canonical schema is the canonical tables plus, on an upgraded install only, these dormant columns. A failure rolls back that table's transaction, logs ONE ERROR and leaves the legacy values in place for the next start.
+**When this specification moves fields from one table to another (TOTP: from `totp_*` columns on `admins` or `users` into the one `totp_secrets` table), the schema step migrates in place, idempotently, and never drops a column.** At start, in ONE transaction per source table: for every row whose legacy columns hold a value and that has no row in the new table yet, copy the values (an `enc:v1:` secret is copied as it is, never decrypted), then empty the legacy columns: `NULL` for a nullable column, the column's empty value (`''`, `0`) for a `NOT NULL` one, so no constraint changes and no table is rebuilt. **Which legacy columns, exactly:** on `admins` and on `users`, a legacy secret column is whichever of `totp_secret` or `two_factor_secret` exists, and its enabled flag is whichever of `totp_enabled` or `two_factor_enabled` exists (an older template named them either way). **Mapping to `totp_secrets`:** `user_type` is `admin` or `user` and `user_id` the row's `id`; a non-empty secret with a true (nonzero) flag becomes `state = 'active'` with `pending_expires_at` NULL; a non-empty secret with a false flag was an unfinished setup and is NOT copied (it is only emptied), so that account simply has no TOTP and enrolls again; a plaintext secret is encrypted into the `enc:v1:` form under `server.security.encryption_key` on the way in, an `enc:v1:` value is copied as it is. The flag column is set to `0` and the secret column emptied only after its row is copied. Legacy recovery-code columns (`totp_recovery_codes`, `two_factor_recovery_codes`, `totp_backup_codes`) are NOT migrated and NOT emptied: their format is not `recovery_keys`, no code reads them, and the account generates new recovery keys the next time it enables or re-enrolls TOTP. A repeated start finds nothing left to copy. The legacy columns stay in the schema, empty, and no code reads or writes them ("Never drop a column"); a fresh install never creates them, so the canonical schema is the canonical tables plus, on an upgraded install only, these dormant columns. A failure rolls back that table's transaction, logs ONE ERROR and leaves the legacy values in place for the next start.
+
+**Legacy MFA tables (an installation whose MFA lives in per-kind tables such as `admin_totp_*`, `usr_totp_*`, `admin_webauthn_users` and `usr_webauthn_users` instead of the canonical ones):** the same step migrates them in place, idempotently, in ONE transaction per source table, never dropping a table or a column and never reading the legacy tables afterward. **TOTP:** a row with `enabled` true becomes a `totp_secrets` row with `state = 'active'` and the secret (an `enc:v1:` value as it is, a plaintext one encrypted on the way in); a row with only a `pending_secret` and `enabled` false was an unfinished setup and is not copied. **Recovery codes:** unused codes stored as a SHA-256 hex digest become `recovery_keys` rows of ONE active set per account (`state = 'active'`, `used_at` set for a used one); codes stored in any other form are not migrated, the account keeps its TOTP and is asked to generate a new set at its next login (`recovery_acknowledged` false needs no mapping: an active credential never waits for an acknowledgement). **Passkeys:** each legacy credential becomes a `passkeys` row with its `rp_id`, its serialized `credential_json`, `state = 'active'` and its signature counter and transports copied, and each legacy per-account handle becomes a `webauthn_users` row; a handle that cannot be recovered is regenerated only for an account with NO passkey. A row already present in the canonical table (same `credential_id`, or same `user_type` and `user_id` for TOTP) is skipped, so a repeated start finds nothing left to copy; a failure rolls back that table's transaction, logs ONE ERROR and leaves the legacy rows in place for the next start, so no credential is stranded or silently discarded.
 
 ### Canonical Column Renames (names this specification defines)
 
@@ -16743,7 +16845,7 @@ where
 | SQL query (parameterized, parameters redacted) and EXPLAIN output | DB layer | Performance / bug hunting |
 | Cache hit/miss/eviction patterns | Cache layer | Tuning |
 | Upstream service failure detail by role label (`database`, `cache`, `upstream`) — internal IPs/hostnames stay Tier 1 and are redacted even in debug | Network layer | Diagnosing routing issues without exposing network topology |
-| Task dump, flamegraph profiles, tokio-console | `/api/{api_version}/debug/*` (PART 6) | Already debug-gated; reaffirmed |
+| Runtime variables, memory profile, config, routes, cache, database and scheduler dumps (flamegraph and tokio-console are not HTTP endpoints) | `/debug/*` (PART 6) | Already debug-gated; reaffirmed |
 | Setup token reminder (after first install, periodically until used) | Startup banner | Helps the operator who lost the email |
 
 **Debug mode response shape:**
@@ -17279,7 +17381,7 @@ report-uri /api/{api_version}/server/reports/csp
 |-----------|---------|--------|
 | `default-src` | `'self'` | Strict baseline; all unset directives fall back here. |
 | `script-src` | `'self'` | All JS lives in `static/js/app.js` — no inline scripts (the `application/ld+json` block is data that is never executed) and no inline handlers — so `'self'` costs nothing and blocks every injected `<script>`, inline or cross-origin. |
-| `style-src` | `'self' 'unsafe-inline'` | Application code NEVER emits inline `style=""` attributes or `<style>` blocks (all CSS lives in static files, PART 16). `'unsafe-inline'` stays in `style-src` only as a tolerance for styles injected by third parties (browser extensions, embedded widgets); it is not permission for application code, and the frontend tests assert that rendered pages contain no inline styles. |
+| `style-src` | `'self' 'unsafe-inline'` | Application code NEVER emits inline `style=""` attributes or `<style>` blocks (all CSS lives in static files, PART 16); the one runtime exception is a CSSOM custom-property write, `--btn-hold-width` ("Submit Button Behavior"), which adds no `style` attribute to server-rendered markup. `'unsafe-inline'` stays in `style-src` only as a tolerance for styles injected by third parties (browser extensions, embedded widgets); it is not permission for application code, and the frontend tests assert that rendered pages contain no inline styles. |
 | `img-src` | `'self' data: blob: https:` | `data:` for inline icons/SVG, `blob:` for client-side generated previews, `https:` so user avatars / CDN images / OG embeds work without per-host config. (HTTP images explicitly excluded — TLS only.) |
 | `font-src` | `'self' data: https:` | Web fonts (Google Fonts, FontAwesome CDN, custom CDNs) work without per-host config. HTTPS only, plus `data:` because the vendored GraphiQL/Monaco stylesheet embeds its editor and icon fonts as `data:` URLs. |
 | `connect-src` | `'self' {learned_origins}` | XHR/fetch/EventSource/WebSocket. `{learned_origins}` = DOMAIN env entries + reverse-proxy-detected hosts (same source as CORS — see PART 16 → "CORS Allow-list Resolution Order"). |
@@ -18103,10 +18205,11 @@ web:
 | Methods | `POST` only. `GET` and `DELETE` → `405 Method Not Allowed` (the server keeps no sessions and opens no standalone stream) |
 | Responses | A single `application/json` object per request; an SSE stream only when a tool needs to stream progress AND the client's `Accept` lists `text/event-stream` (a client that does not accept it gets the one JSON object, the tool's final result without progress). Server-initiated requests are never sent |
 | Sessions | None. An `Mcp-Session-Id` header, if sent by an older client, is ignored — never minted, never echoed |
-| `Origin` | If an `Origin` header is present it MUST be the request's own origin, a configured public origin (PART 8 → "Resolution Order"), or an explicit entry of the resolved CORS allow-list (PART 16 → "CORS Allow-list Resolution Order"); the `*` default of that list does NOT authorize MCP origins; anything else → `403` (DNS-rebinding protection required by the spec). Requests without an `Origin` header (non-browser clients) are unaffected |
+| `Origin` | If an `Origin` header is present it MUST be an own origin (PART 8 → "Own-origin trust"; never just the request `Host` echoed back), a configured public origin (PART 8 → "Resolution Order"), or an explicit entry of the resolved CORS allow-list (PART 16 → "CORS Allow-list Resolution Order"); the `*` default of that list does NOT authorize MCP origins; anything else → `403` (DNS-rebinding protection required by the spec). Requests without an `Origin` header (non-browser clients) are unaffected |
 | Header checks | Every non-`initialize` `POST` carries `MCP-Protocol-Version` (equal to `_meta` `io.modelcontextprotocol/protocolVersion` in the body) and `Mcp-Method` (equal to the body `method`); `tools/call`, `resources/read` and `prompts/get` also carry `Mcp-Name` (equal to `params.name` or `params.uri`; a value that is not plain ASCII arrives as `=?base64?…?=` and is decoded before it is compared). A legacy `initialize` request is exempt from these modern headers and is rejected during protocol-version validation before header checks. For every other POST, a missing, malformed or mismatched required header → `400` with JSON-RPC error code `-32020` (`HeaderMismatch`) |
 | Unknown method | A method the server does not implement → `404` with JSON-RPC error code `-32601` (`Method not found`) |
-| Validation order | 1. `Origin` (`403`). 2. Bearer token (`401`). 3. Protocol version: any legacy `initialize` handshake (which carries no `_meta` or modern routing headers), or an `MCP-Protocol-Version` naming another revision, → `400` with `UnsupportedProtocolVersionError` listing `2026-07-28`; for `initialize`, return this error before modern header validation. 4. Header presence and match for non-`initialize` requests (`400`, `-32020` `HeaderMismatch`). 5. Unknown method (`404`, `-32601`). A legacy `initialize` therefore always gets the version error, never `HeaderMismatch` |
+| Notifications | The `2026-07-28` Streamable HTTP revision defines no client-to-server notification, so this endpoint accepts none: a POST whose JSON-RPC body is a notification (no `id`, including a stale `notifications/cancelled`, which a client replaces by closing the response stream) is a message the server cannot accept and answers `400` with a JSON-RPC error object `{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid Request"}}`. It is never `202`, never `404` and never `-32020`: routing headers are not required of a notification and are not checked for one |
+| Validation order | 1. `Origin` (`403`). 2. Bearer token (`401`). 3. Protocol version: any legacy `initialize` handshake (which carries no `_meta` or modern routing headers), or an `MCP-Protocol-Version` naming another revision, → `400` with `UnsupportedProtocolVersionError` listing `2026-07-28`; for `initialize`, return this error before modern header validation. 4. A notification (a body without `id`) → `400`, `-32600`, with no header or method check. 5. Header presence and match for non-`initialize` requests (`400`, `-32020` `HeaderMismatch`). 6. Unknown method (`404`, `-32601`). A legacy `initialize` therefore always gets the version error, never `HeaderMismatch` |
 
 #### Authentication — reuse, never new
 
@@ -18311,7 +18414,7 @@ CREATE TABLE IF NOT EXISTS security_thanks (
 | `/.well-known/security.txt` | GET | None | RFC 9116 file — see above |
 | `/.well-known/pgp-key.asc` | GET | None | Project's PGP public key (ASCII-armored). 404 if no keypair exists. |
 | `/server/security` | GET | None | Security overview page (HTML). Human-readable rendering of everything in `/.well-known/security.txt` — contact channels in RFC 9116 preference order (GitHub private vulnerability reporting, `/server/contact?security_id={id}`, `mailto:` CC address), `Expires`, and the `Encryption` key when a keypair exists — plus plain-language instructions for reporting a vulnerability and a short section for other reports (terms violations, DMCA notices, privacy requests) linking to `/server/contact`. This is the only public page that links to the form. Links to `/server/security/policy`, `/server/security/thanks`, `/.well-known/pgp-key.asc`, and the machine-readable `/.well-known/security.txt`. Rendered from live config — nothing to edit. |
-| `/server/security/policy` | GET | None | Disclosure policy page (HTML). Default content provided; editable from admin panel. Lists the coordinated-disclosure window, in-scope domains, out-of-scope behaviors, safe-harbor language. |
+| `/server/security/policy` | GET | None | Disclosure policy page (HTML). Default content provided; the operator's Markdown lives in the `web.security.policy` setting and is edited in the admin panel ("Disclosure policy storage"). Lists the coordinated-disclosure window, in-scope domains, out-of-scope behaviors, safe-harbor language. |
 | `/server/security/thanks` | GET | None | Acknowledgments page. Lists researchers who opted in (real name, handle, or anonymized "Anonymous Researcher #n") with the year and severity: the `security_thanks` entries, newest first (the same entries as the API mirror). |
 | `/server/security/report/{tracking_id}` | GET | Status token in URL, one use per day (no API mirror: explicit exception to the API-for-every-page rule, because the emailed link must not be duplicated onto the API surface) | Researcher status page — shows triage state (Received / Triaged / Confirmed / Patching / Disclosed / Won't Fix), maintainer comments visible to researcher, expected disclosure date. The token works once per UTC day and expires when the report has been closed for 30 days. |
 
@@ -18324,6 +18427,8 @@ CREATE TABLE IF NOT EXISTS security_thanks (
 | Coordinated disclosure | Please report privately through `/server/security` and allow 90 days from the report to publish; the window ends early once a fix is released, and may be extended by agreement |
 | Safe harbor | Good-faith research that follows this policy, avoids privacy violations and service disruption, accesses only what is needed to show the issue and stops when it has done so is authorized, and no legal action will be taken for it |
 | Reporting | A link to `/server/security` |
+
+**Disclosure policy storage.** The operator's policy is ONE shared setting, `web.security.policy`: Markdown text of at most 65,536 bytes, empty by default. Empty (or whitespace only) means the built-in default text above; a non-empty value replaces the whole body, never merges with it. It is an ordinary shared setting (database-backed, written to `server.yml` like any other, replicated across a cluster) and its precedence is the standard configuration order, so a value set in `server.yml` is what the editor shows. The admin editor at `/server/{admin_path}/security/policy` shows the effective Markdown (the built-in text as an editable starting point when the setting is empty) and offers Save and Reset to default. Save validates the size and UTF-8, stores the value and records a `config.updated` audit event naming the key and the byte length, never the text; Reset clears the setting so the built-in default returns. The page and `GET /api/{api_version}/server/security/policy` render and return the stored value through the same sanitized Markdown renderer as other operator Markdown (raw HTML dropped, external links rendered as text per PART 16), so a stored value never executes anything. `{app_name}` and `{fqdn}` placeholders are filled in for both the default and an operator value.
 
 ### Admin Panel — `/server/{admin_path}/security/`
 
@@ -19386,8 +19491,8 @@ When GDPR/CCPA (right to erasure) conflicts with HIPAA/SOC2 (retention requireme
 | `/users/data/requests/{request_id}/status` | GET | One-time deletion-status capability page: renders a form asking for the status capability token; no state change |
 | `/users/data/requests/{request_id}/status` | POST | Submit the capability token (CSRF-protected); shows the request state once and consumes the capability |
 | `/users/settings/email` | GET | Email settings page (account email and notification email) |
-| `/users/settings/email/account` | POST | Change the account email (fields `email`, `current_password` and, when 2FA is enabled, `totp_code`); sends a verification link and keeps the previous address active until it is used; the link opens `/server/auth/verify/{token}`, whose GET only shows the confirmation page and whose CSRF-protected POST (no field besides the CSRF token; the one-shot token is the proof of mailbox ownership, so no session, password or 2FA step is asked again) applies the pending address |
-| `/users/settings/email/notification` | POST | Set or change the notification email (fields `email`, `current_password`); sends a verification link that is confirmed the same way (`/server/auth/verify/{token}`: GET validates, CSRF POST applies) |
+| `/users/settings/email/account` | POST | Change the account email (fields `email`, `current_password` and, when 2FA is enabled, `totp_code`); while email verification is in effect (`server.users.registration.require_email_verification` is `true` AND SMTP works: "Account Email vs Notification Email") it sends a verification link and keeps the previous address active until it is used, otherwise the new address applies at once after the password and 2FA proof; the link opens `/server/auth/verify/{token}`, whose GET only shows the confirmation page and whose CSRF-protected POST (no field besides the CSRF token; the one-shot token is the proof of mailbox ownership, so no session, password or 2FA step is asked again) applies the pending address |
+| `/users/settings/email/notification` | POST | Set or change the notification email (fields `email`, `current_password`); while email verification is in effect it sends a verification link that is confirmed the same way (`/server/auth/verify/{token}`: GET validates, CSRF POST applies), otherwise the address applies at once |
 | `/users/settings/email/notification/remove` | POST | Remove the notification email (no fields) |
 | `/users/settings/email/use-account` | POST | Use the account email for all notifications (field `use_account_email`, `on` or absent) |
 | `/users/security/recovery` | GET | Recovery keys page: remaining count and the regenerate form |
@@ -19432,9 +19537,9 @@ When GDPR/CCPA (right to erasure) conflicts with HIPAA/SOC2 (retention requireme
 
 Data requests are self-service: the authenticated account can request only its own data. Require a successful password check within the previous 15 minutes and, when enrolled, a fresh second-factor check; administrator authentication alone never impersonates a subject. A failed or stale check creates no request and returns `401` with a reauthentication challenge.
 
-`POST /users/data/export` creates a UUID request in `queued` state and returns `202` with `request_id` and `status_url`. The worker transitions it through `processing` (stamping `claimed_at`, `claimed_by` and an `attempts` counter) to `ready` or `failed`; a request still `processing` 15 minutes after `claimed_at` is considered abandoned by a crashed worker and the `privacy_request_worker` task re-queues it (at most 3 attempts, then `failed` with reason `worker_lost`); repeated requests for the same subject and kind while one is active return the existing request. `GET /users/data/export/{id}` is downloadable only by the requesting account while `ready`; the JSON export uses `format: 1` and includes the account profile, consent history, account preferences, uploaded profile assets, and all owned resource rows discoverable through declared owner/user foreign keys. It excludes password hashes, tokens and hashes, other subjects' data, internal security/abuse reports not authored by that account, and audit-log contents. Store export files encrypted at rest with mode `0600`; delete the file and mark the request `expired` seven days after readiness. Keep request metadata without the export payload for 30 days after terminal state, then delete it. A failed job contains only a stable error code, never record contents.
+`POST /users/data/export` creates a UUID request in `queued` state and returns `202` with `request_id` and `status_url`. The worker transitions it through `processing` (stamping `claimed_at`, `claimed_by` and an `attempts` counter) to `ready` or `failed`; a request still `processing` 15 minutes after `claimed_at` is considered abandoned by a crashed worker and the `privacy_request_worker` task re-queues it (at most 3 attempts, then `failed` with reason `worker_lost`); repeated requests for the same subject and kind while one is active return the existing request. Requests live in the `privacy_requests` table of `users.db` (its schema follows `user_consents` in the users.db tables): it has no foreign key to `users`, keys every row by the opaque `subject_ref`, and is the only record of an export or deletion after the account is gone. After a completed deletion the former user can no longer sign in, so the outcome is read from the admin Data Requests page and the opaque-subject audit events until the metadata is removed 30 days after the terminal state. `GET /users/data/export/{id}` is downloadable only by the requesting account while `ready`; the JSON export uses `format: 1` and includes the account profile, consent history, account preferences, uploaded profile assets, and all owned resource rows discoverable through declared owner/user foreign keys. It excludes password hashes, tokens and hashes, other subjects' data, internal security/abuse reports not authored by that account, and audit-log contents. Store export files encrypted at rest with mode `0600`; delete the file and mark the request `expired` seven days after readiness. Keep request metadata without the export payload for 30 days after terminal state, then delete it. A failed job contains only a stable error code, never record contents.
 
-`POST /users/data/delete` requires `confirm: true` plus the same fresh identity check; it creates a `queued` deletion request and returns `202`. If the user owns an organization, reject with `409 ORG_OWNERSHIP_TRANSFER_REQUIRED` until ownership is transferred; never auto-transfer or delete the organization. The account stays usable during a 24-hour cooling-off period, and the user may cancel while queued through `POST /users/data/delete/{request_id}/cancel` after the same identity check. The worker then marks it `processing`, deletes the account and all owned records in one transaction, and marks the request `completed`; a failure rolls the transaction back and marks it `failed`. Retained data is limited to records that an enabled standard expressly requires and that IDEA.md identifies by data class, standard, reason, and retention end date; no extra business records are retained by default. Retained rows contain only the minimum required fields, replace direct identifiers with one random subject ID, and delete the subject-to-ID mapping in the deletion transaction. The append-only audit chain is not rewritten: events use that opaque subject ID, never email/name, and the mapping is deleted. Backup copies expire only under their configured normal retention and are inaccessible to application requests. Export/deletion events include request ID, opaque subject ID, state/result, timestamps and export size when applicable; they never include export content or credentials. HIPAA/SOC 2 and other enabled standards do not by themselves retain user content: only the explicitly identified minimum records are retained, anonymized as above, until their declared end date. A deletion request returns a random 256-bit status capability once; store only its SHA-256 hash, expiring 30 days after terminal state. After account deletion, `GET /users/data/requests/{request_id}/status` renders a confirmation form and a CSRF-protected `POST` consumes the capability and returns the terminal result once. Never put the capability in a URL, log, referrer, or reusable browser storage.
+`POST /users/data/delete` requires `confirm: true` plus the same fresh identity check; it creates a `queued` deletion request and returns `202`. If the user owns an organization, reject with `409 ORG_OWNERSHIP_TRANSFER_REQUIRED` until ownership is transferred; never auto-transfer or delete the organization. The account stays usable during a 24-hour cooling-off period, and the user may cancel while queued through `POST /users/data/delete/{request_id}/cancel` after the same identity check. The worker then marks it `processing`, deletes the account and all owned records in one transaction that also sets the request row to `completed` (clearing `user_id`, keeping `subject_ref`), so the request outcome is committed or rolled back together with the deletion; a failure rolls the transaction back and marks it `failed`. Retained data is limited to records that an enabled standard expressly requires and that IDEA.md identifies by data class, standard, reason, and retention end date; no extra business records are retained by default. Retained rows contain only the minimum required fields, replace direct identifiers with one random subject ID, and delete the subject-to-ID mapping in the deletion transaction. The append-only audit chain is not rewritten: events use that opaque subject ID, never email/name, and the mapping is deleted. Backup copies expire only under their configured normal retention and are inaccessible to application requests. Export/deletion events include request ID, opaque subject ID, state/result, timestamps and export size when applicable; they never include export content or credentials. HIPAA/SOC 2 and other enabled standards do not by themselves retain user content: only the explicitly identified minimum records are retained, anonymized as above, until their declared end date. A deletion request returns a random 256-bit status capability once; store only its SHA-256 hash, expiring 30 days after terminal state. After account deletion, `GET /users/data/requests/{request_id}/status` renders a confirmation form and a CSRF-protected `POST` consumes the capability and returns the terminal result once. Never put the capability in a URL, log, referrer, or reusable browser storage.
 
 **Identity proof contract:** `POST /api/{api_version}/users/reauthenticate` accepts `{ "password": "…", "second_factor": { "type": "totp|recovery_key|passkey", "proof": "…", "challenge_id": "…" } }`; `challenge_id` is required only for `passkey` and forbidden for other types. For `passkey`, `proof` is a WebAuthn assertion response object, not an arbitrary string or credential ID. First issue a five-minute, single-use challenge via `POST /api/{api_version}/users/reauthenticate/passkey/challenge`; it returns `{ "challenge_id": "<opaque handle>", "public_key": { ...WebAuthn request options... } }`. Bind the challenge server-side to the account, session or token fingerprint, origin, and RP ID. The assertion request MUST include that exact `challenge_id` alongside the assertion in `second_factor`; consume the stored challenge atomically and verify the assertion against its stored challenge and bindings, including signature, origin, RP ID, user-verification, and credential checks. A successful proof is bound to the authenticated account and exact session or token fingerprint, stored server-side for 15 minutes, and returns `{ "verified": true, "expires_at": "<RFC3339 UTC>" }`; it cannot be transferred to another session or credential. When MFA is enrolled, omitting second-factor proof fails. Proof is single-use for export, delete, or cancellation; replay, expiry, and invalid proof return the same `401 REAUTHENTICATION_REQUIRED`. Passwords and proofs are never logged or retained after verification.
 
@@ -20310,7 +20415,7 @@ server:
 | `write_timeout` | Write timeout | 30s |
 | `idle_timeout` | Idle connection timeout | 120s |
 
-The keys are `server.limits.*` in the merged configuration (`server.yml` or a `server.d/` drop-in). `max_active_requests` is an optional integer from 1 through 65,536; when omitted, use `max(32, min(4096, logical CPUs × 64))`. An omitted override is normal and uses the CPU-scaled default without a warning. A present but malformed, zero, negative, or out-of-range override is invalid, uses that default, and emits one warning. Count executing handlers, not open idle connections. At the limit, reject new work with `503 Service Unavailable` and `Retry-After: 1`; do not create an unbounded waiting queue. The override is project configuration and is independent of limits in other projects. Each timeout is a duration with a unit (`30s`, `2m`) greater than zero and `max_body_size` is a size with a unit; invalid values use their documented default with one warning. All four settings apply by a graceful reload of the HTTP server (no restart, no downtime).
+The keys are `server.limits.*` in the merged configuration (`server.yml` or a `server.d/` drop-in). `max_active_requests` is an optional integer from 1 through 65,536; when omitted, use `max(32, min(4096, logical CPUs × 64))`. An omitted override is normal and uses the CPU-scaled default without a warning. A present but malformed, zero, negative, or out-of-range override is invalid, uses that default, and emits one warning. Count executing handlers, not open idle connections. At the limit, reject new work with `503 Service Unavailable` and `Retry-After: 1`; do not create an unbounded waiting queue. The override is project configuration and is independent of limits in other projects. Each timeout is a duration with a unit (`30s`, `2m`) greater than zero and `max_body_size` is a size with a unit; invalid values use their documented default with one warning. **Archive-import uploads are the one exception to `max_body_size`:** the import upload route is capped by `server.import.max_archive_size` (default `1G`, "Archive Extraction Safety") instead, so a 1G archive is not rejected by the 10MB general cap. The request middleware reads the limit from the route (every other route keeps `max_body_size`), the body is streamed to a temporary file under the run directory and never held in memory, and a body above its own route's limit answers `413`. All four settings apply by a graceful reload of the HTTP server (no restart, no downtime).
 
 ## Response Compression
 
@@ -20786,7 +20891,7 @@ if got.as_bytes().ct_eq(want.as_bytes()).unwrap_u8() == 0 {
 | `abuse` | Application-defined abuse events (user-flagged content, DMCA/takedown requests) and every `abuse` and `dmca` submission of the report form (`/server/contact`) | Sender name, sender email, subject, message body, and the reported resource URL when the application provides one. Spam-filtered before dispatch (PART 16 → "Contact antispam"). |
 | `general` | Fallback for `abuse`, `dmca` and `privacy` submissions of the report form (`/server/contact`) when the abuse or DPO address is empty | Sender name, sender email, subject, message body. Spam-filtered before dispatch (PART 16 → "Contact antispam"). |
 
-**Webhook payloads are always summaries.** A webhook is not encrypted end to end, so whichever role resolved, a security-role webhook included and a security -> admin fallback included, it carries only the summary (subject, severity, `tracking_id`, component and how to read it: Security -> Reports in the admin panel or `{project_name} --maintenance security <action> {tracking_id}`; no URL is sent, because the admin path is never published), never a report body or a contact. The full encrypted report goes by email only, to the explicit `security` address. A security -> admin email FALLBACK (an explicitly empty `security` recipient) carries the summary only, never the encrypted report, and a webhook-only setup (no SMTP) satisfies the notification step with the summary (PART 11 → "Submission Flow" step 4, `notified: true`): the report stays in the encrypted store and is read with `{project_name} --maintenance security <action> {tracking_id}`.
+**Webhook payloads are always summaries.** A webhook is not encrypted end to end, so whichever role resolved, a security-role webhook included and a security -> admin fallback included, it carries only the summary (subject, severity, `tracking_id`, component and how to read it: Security -> Reports in the admin panel or `{project_name} --maintenance security export {tracking_id} --output FILE`; no URL is sent, because the admin path is never published), never a report body or a contact. The full encrypted report goes by email only, to the explicit `security` address. A security -> admin email FALLBACK (an explicitly empty `security` recipient) carries the summary only, never the encrypted report, and a webhook-only setup (no SMTP) satisfies the notification step with the summary (PART 11 → "Submission Flow" step 4, `notified: true`): the report stays in the encrypted store and is read with `{project_name} --maintenance security export {tracking_id} --output FILE`.
 
 ### Privacy & Public Exposure
 
@@ -23117,7 +23222,7 @@ Plain text, no color. The first line is always `{project_name} {project_version}
 
 ### Mandatory Route Rules
 
-**GET and HEAD (RFC 9110):** Every route that accepts `GET` also accepts `HEAD` implicitly; route tables need not duplicate the `GET` row. `HEAD` uses the same route resolution, authentication, redirect, status and representation headers as `GET`, but sends no response body. It must not create or mutate product state, issue/rotate/reveal tokens, set or refresh cookies, or trigger build-stamp/cache-purge behavior. Request logging and security rate accounting may still apply. Add `HEAD` to `Allow` and CORS method lists wherever `GET` is allowed. Only a route that does not accept `GET` may reject `HEAD` with `405`. Route tests expand each `GET` row to `HEAD` and verify matching status/metadata, an empty body, and no state change.
+**GET and HEAD (RFC 9110):** Every route that accepts `GET` also accepts `HEAD` implicitly; route tables need not duplicate the `GET` row. `HEAD` uses the same route resolution, authentication, redirect, status and representation headers as `GET`, but sends no response body. It must not create or mutate product state, issue/rotate/reveal tokens, set or refresh cookies, or trigger build-stamp/cache-purge behavior. Request logging and security rate accounting may still apply. Add `HEAD` to `Allow` and CORS method lists wherever `GET` is allowed. Only a route that does not accept `GET` may reject `HEAD` with `405`, and the one other exception is a WebSocket route (a `GET` whose contract is the upgrade handshake, named "WebSocket upgrade" in its row): a handshake cannot be answered without upgrading, so `HEAD` on it answers `405` with `Allow: GET`, and its row stays a plain `GET` row. Route tests expand each `GET` row to `HEAD` (skipping WebSocket rows) and verify matching status/metadata, an empty body, and no state change.
 
 | Rule | Requirement | Wrong | Correct |
 |------|-------------|-------|---------|
@@ -24753,7 +24858,7 @@ AI Response:
 - RFC 1035: Domain Names - Implementation and Specification
 - RFC 2181: Clarifications to the DNS Specification
 - RFC 6891: Extension Mechanisms for DNS (EDNS)
-- Additional RFCs for DNSSEC, dynamic updates, etc.
+- Additional RFCs (DNSSEC, dynamic updates, and so on) only as IDEA.md lists them: AI.md has no authoritative-server contract for zones, signing keys, TSIG keys or update policy (its DNS-01 `DNSUPDATE_*` settings serve the ACME client only), so IDEA.md defines that contract and it is built under the full AI.md baseline (keys in `secrets.yml`, every change audited)
 
 This is mandatory - DNS clients expect RFC-compliant behavior."
 ```
@@ -25077,7 +25182,7 @@ Before proceeding, confirm you understand:
 | `route53` | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` |
 | `digitalocean` | `DO_AUTH_TOKEN` |
 | `godaddy` | `GODADDY_API_KEY`, `GODADDY_API_SECRET` |
-| `namecheap` | `NAMECHEAP_API_USER`, `NAMECHEAP_API_KEY` |
+| `namecheap` | `NAMECHEAP_API_USER`, `NAMECHEAP_API_KEY` (Namecheap also needs the caller's `ClientIp`: the provider finds it itself, lego's by its own lookup and a Rust provider from the server's discovered public IPv4 (`public_ip_refresh`), so there is no field for it; the operator adds the server's egress IP to the Namecheap API allow-list, and a rejected IP is reported by the error code, never with the key) |
 | `rfc2136` (alias `dnsupdate`) | `DNSUPDATE_NAMESERVER` and, for TSIG, `DNSUPDATE_TSIG_KEY`, `DNSUPDATE_TSIG_SECRET`, `DNSUPDATE_TSIG_ALGORITHM` ("RFC 2136 (dynamic DNS update)") |
 
 **Note:** Variable names follow [lego DNS providers](https://go-acme.github.io/lego/dns/). Rust supports exactly the registered providers, never "all"; a `dns_provider` outside the registry is rejected at load.
@@ -25193,6 +25298,7 @@ pub fn get_host_from_request(
     headers: &axum::http::HeaderMap,
     original_peer: SocketAddr,
     project_name: &str,
+    dev_mode: bool,
 ) -> String {
     if is_trusted_peer(original_peer) {
         for header_name in &["x-forwarded-host", "x-real-host", "x-original-host"] {
@@ -25205,12 +25311,13 @@ pub fn get_host_from_request(
             }
         }
     }
-    get_fqdn(project_name)
+    get_fqdn(project_name, dev_mode)
 }
 
 /// get_fqdn — use when no request context is available (startup, background tasks).
 /// Returns first domain from DOMAIN env var (comma-separated list supported).
-pub fn get_fqdn(project_name: &str, mode: &str) -> String {
+/// dev_mode is `app_mode::is_app_mode_dev()` (development AND debug mode): it only relaxes host validation.
+pub fn get_fqdn(project_name: &str, dev_mode: bool) -> String {
     // 1. DOMAIN env var (explicit user override, comma-separated)
     if let Ok(domain) = std::env::var("DOMAIN") {
         for candidate in domain.split(',').map(str::trim) {
@@ -25218,7 +25325,7 @@ pub fn get_fqdn(project_name: &str, mode: &str) -> String {
             if lower.ends_with(".onion") || lower.ends_with(".i2p") || lower.ends_with(".exit") {
                 continue; // Overlay hosts are app-managed, never DOMAIN values.
             }
-            if is_valid_host(candidate, mode == "development", project_name) {
+            if is_valid_host(candidate, dev_mode, project_name) {
                 return candidate.to_string();
             }
         }
@@ -25399,8 +25506,8 @@ export DOMAIN=myapp.com,www.myapp.com,api.myapp.com
 /// get_display_url returns the best URL for display/access.
 /// Prefers valid FQDN, falls back to global IP if dev TLD.
 /// is_https: true if this is the HTTPS port (second port in dual mode).
-pub fn get_display_url(project_name: &str, port: u16, is_https: bool) -> String {
-    let fqdn = get_fqdn(project_name);
+pub fn get_display_url(project_name: &str, port: u16, is_https: bool, dev_mode: bool) -> String {
+    let fqdn = get_fqdn(project_name, dev_mode);
 
     if !fqdn.is_empty() && !is_dev_tld(&fqdn, project_name) {
         return format_url(&fqdn, port, is_https);
@@ -25869,7 +25976,7 @@ Setup URL: {url}/server/{admin_path}/setup
 
 **Note:** Setup token is displayed ONCE on first run. After setup wizard is completed, this section never appears again.
 
-**Setup-token delivery is separate from the startup banner.** On first run, the token is displayed once only when stdout is an interactive operator TTY. Never send it to loggers, files, journals, service-manager capture, or non-interactive stdout. If no secure TTY is available, keep only its SHA-256 hash pending; an authorized root must later rotate it through the TTY-only `--maintenance setup-token` command. The banner and the lines after it never contain the setup token (only the `server.token` line of "First-start disclosure").
+**Setup-token delivery is separate from the startup banner.** On first run, the token is displayed once only when stdout is an interactive operator TTY. Never send the plaintext to loggers, files, journals, service-manager capture, or non-interactive stdout (only its SHA-256 hash is stored, in `{config_dir}/setup_token.txt`). If no secure TTY is available, keep only its SHA-256 hash pending; an authorized root must later rotate it through the TTY-only `--maintenance setup-token` command. The banner and the lines after it never contain the setup token (only the `server.token` line of "First-start disclosure").
 
 ---
 
@@ -25965,7 +26072,7 @@ at the appropriate level — a healthy server prints nothing.
 
 ### Certificate Lookup Order
 
-**When this runs.** The lookup and any issuance happen only when HTTPS is active for a listener: `server.ssl.enabled` is `true`, or the single port is `443` (HTTPS-only mode). With the defaults (`ssl.enabled: false`, any other port) the server serves plain HTTP, looks for no certificate and requests none. Startup never turns `server.ssl.enabled` or `server.ssl.letsencrypt.enabled` on by itself, not even from a configured port or hostname.
+**When this runs.** The lookup and any issuance happen only when HTTPS is active for a listener: `server.ssl.enabled` is `true`, the single port is `443` (HTTPS-only mode), or `server.port` is the dual form (`{http},{https}`, whose second listener is always HTTPS, whatever `ssl.enabled` says). With the defaults (`ssl.enabled: false`, a single port other than `443`) the server serves plain HTTP, looks for no certificate and requests none. Startup never turns `server.ssl.enabled` or `server.ssl.letsencrypt.enabled` on by itself, not even from a configured port or hostname.
 
 **On startup, check for existing certificates in this order:**
 
@@ -26793,7 +26900,7 @@ body {
 | **States** | empty, loading, error, success flash, disabled, JavaScript off |
 | **Pass criteria** | No horizontal scroll; nothing clipped or overlapping; every target >= 44x44 px (below `md`; an `sm` control at `md` and up is at least 24x24 px); no empty or unlabeled control; no heading repeated; screenshot looks intentional at every viewport |
 
-Automated layout tests (headless browser at the viewports above) assert: `scrollWidth <= innerWidth`; no element's bounding box extends past the viewport (descendants clipped by an intentional horizontal scroll container such as `.table-wrapper` or a scrolling `.code-block` are excluded; the container itself and the document width are still checked); every `<select>` has options; every form control has a label; the open nav drawer covers the full viewport height and lists every nav link. The same run, on every registered page and error page, in dark and light, asserts: no overlap between text-bearing or interactive boxes outside the intended overlays; no zero gap between adjacent cards, sections or a button row and the next block; every custom control part (`.toggle-track`, tile, segmented option) has a non-zero rendered size and lies inside its container; no visible text matches the raw-key shape or a placeholder ("No raw keys or placeholders"); computed contrast of every text node against its effective background is at least 4.5:1 (3:1 for large text and UI parts), checked with the vendored axe-core script; every interactive element has a hit area of at least 44 x 44 px below `md` (24 x 24 px for an `sm` control at `md` and up); every component size (`sm`, `md`, `lg`, `xl`) of the gallery renders at its declared height; the browser console reports no error or warning; and the layout shift score stays below 0.1. These checks run in the same pure-Go chromedp harness as the browser E2E tests (PART 29, no Node toolchain): the test code lives in `tests/e2e/` behind the `e2e` build tag, the accessibility checks use a pinned `axe.min.js` vendored under `tests/e2e/vendor/` and injected with `chromedp.Evaluate`, and they run from `./tests/e2e.sh`, never from `make test`.
+Automated layout tests (headless browser at the viewports above) assert: `scrollWidth <= innerWidth`; no element's bounding box extends past the viewport (descendants clipped by an intentional horizontal scroll container such as `.table-wrapper` or a scrolling `.code-block` are excluded; the container itself and the document width are still checked); every `<select>` has options; every form control has a label; the open nav drawer covers the full viewport height and lists every nav link. The same run, on every registered page and error page, in dark and light, asserts: no overlap between text-bearing or interactive boxes outside the intended overlays; no zero gap between adjacent cards, sections or a button row and the next block; every custom control part (`.toggle-track`, tile, segmented option) has a non-zero rendered size and lies inside its container; no visible text matches the raw-key shape or a placeholder ("No raw keys or placeholders"); computed contrast of every text node against its effective background is at least 4.5:1 (3:1 for large text and UI parts), checked with the vendored axe-core script; every interactive element has a hit area of at least 44 x 44 px below `md` (24 x 24 px for an `sm` control at `md` and up); every component size (`sm`, `md`, `lg`, `xl`) of the gallery renders at its declared height; the browser console reports no error or warning; and the layout shift score stays below 0.1. These checks run in the same pure-Rust `thirtyfour` harness as the browser E2E tests (PART 29, no Node toolchain): the test code lives in `tests/e2e/` behind the `e2e` feature and `#[ignore]` gate, the accessibility checks use a pinned `axe.min.js` vendored under `tests/e2e/vendor/` and injected with the WebDriver `execute` call, and they run from `./tests/e2e.sh`, never from `make test`.
 
 ---
 
@@ -27467,7 +27574,6 @@ No other stylesheet is written by hand: a project never adds a file per page. Th
 ```css
 .stack { display: flex; flex-direction: column; gap: var(--stack-gap, var(--space-4)); }
 .cluster { display: flex; flex-wrap: wrap; align-items: center; justify-content: var(--cluster-justify, flex-start); gap: var(--cluster-gap, var(--space-3)); }
-.text-center > .cluster { --cluster-justify: center; }
 .grid { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(var(--grid-min, 16rem), 100%), 1fr)); }
 .section-card { container-type: inline-size; padding: var(--space-6); background: var(--color-bg-card); border-radius: var(--radius-lg); }
 .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-block-end: var(--space-6); }
@@ -27480,7 +27586,7 @@ No other stylesheet is written by hand: a project never adds a file per page. Th
 | Utility | Effect |
 |---------|--------|
 | `.visually-hidden` | Hidden visually, available to assistive technology (the `clip` pattern); an element that appears on focus is the `.skip-link` component, never a utility |
-| `.text-start`, `.text-center`, `.text-end` | `text-align: start`, `center`, `end` (logical, never `left` or `right`) |
+| `.text-start`, `.text-center`, `.text-end` | `text-align: start`, `center`, `end` (logical, never `left` or `right`); `.text-center` also sets `--cluster-justify: center`, so a `.cluster` inside a centered block centers (two declarations) |
 | `.text-muted` | `color: var(--color-muted)` |
 | `.text-mono` | Monospace font family and `font-size: 0.875rem` (two declarations) |
 | `.no-print`, `.print-include` | Hidden when printing; the exception that keeps a button in print (both used only by the `@media print` block) |
@@ -27513,7 +27619,7 @@ No other stylesheet is written by hand: a project never adds a file per page. Th
 | Result list | `.result-list`, `.result-item`, `.result-title`, `.result-meta`, `.result-desc`, `.result-actions` | `--grid` | none | `:hover`, `:focus-visible` |
 | Pagination | `.pagination`, `.pagination-link`, `.pagination-info` | none | none | `[aria-current="page"]`, `[aria-disabled="true"]`, `:focus-visible` |
 | Stats | `.stats-grid`, `.stat`, `.stat-label`, `.stat-value` | none | none | none |
-| Tag | `.tag-list`, `.tag`, `.tag-meta`, `.tag-remove` | `--removable` | none | `:hover`, `:focus-visible` |
+| Tag | `.tag-list`, `.tag`, `.tag-link`, `.tag-form`, `.tag-meta`, `.tag-remove` | `--removable` | none | `:hover`, `:focus-visible` |
 | Progress | `.progress` on a native `<progress>` | none | `sm`, `lg` | determinate, indeterminate (no `value`) |
 | Info list | `.info-list`, `.info-label`, `.info-value` | none | none | none |
 | Empty state | `.empty-state`, `.empty-state-icon`, `.empty-state-title`, `.empty-state-message` | none | `lg`, `xl` | none |
@@ -27529,7 +27635,7 @@ No other stylesheet is written by hand: a project never adds a file per page. Th
 <form class="search-form" role="search" method="get" action="/search">
   <div class="search-form-row">
     <label class="visually-hidden" for="search-q">{label}</label>
-    <input class="input" id="search-q" name="q" type="search" value="{q}" placeholder="{placeholder}">
+    <input class="input search-form-input" id="search-q" name="q" type="search" value="{q}" placeholder="{placeholder}">
     <button class="btn btn-primary" type="submit" data-loading-text="{loading_label}">{label}</button>
   </div>
   <div class="filter-bar">
@@ -27567,11 +27673,11 @@ No other stylesheet is written by hand: a project never adds a file per page. Th
   <div class="stat"><dt class="stat-label">{label}</dt><dd class="stat-value">{value}</dd></div>
 </dl>
 
-<!-- removable tags (recent searches): each remove is a POST form, so it works without JavaScript -->
+<!-- removable tags (a project's own list, such as recent searches; the route is that feature's own and the one shown is illustrative): each remove is a POST form, so it works without JavaScript -->
 <ul class="tag-list">
   <li class="tag tag--removable">
-    <a href="/search?q={q}">{q}</a> <span class="tag-meta">{age}</span>
-    <form method="post" action="/search/history/remove">
+    <a class="tag-link" href="/search?q={q}">{q}</a> <span class="tag-meta">{age}</span>
+    <form class="tag-form" method="post" action="/search/history/remove">
       <input type="hidden" name="csrf_token" value="{csrf_token}">
       <input type="hidden" name="q" value="{q}">
       <button class="tag-remove" type="submit" aria-label="{remove_label}">×</button>
@@ -27585,16 +27691,16 @@ No other stylesheet is written by hand: a project never adds a file per page. Th
 
 ```css
 /* components.css (components layer) */
-.search-form { display: grid; gap: var(--space-3); inline-size: 100%; }
+.search-form { display: grid; gap: var(--space-3); width: 100%; }
 .search-form-row { display: flex; flex-wrap: wrap; gap: var(--space-3); }
-.search-form-row > .input { flex: 1 1 16rem; min-inline-size: 0; }
-.search-form--lead { max-inline-size: var(--container-sm); margin-inline: auto; }
+.search-form-input { flex: 1 1 16rem; min-width: 0; }
+.search-form--lead { max-width: var(--container-sm); margin-inline: auto; }
 .search-form--lead .search-form-row { justify-content: center; }
 .filter-bar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }
 .filter-bar-field { display: grid; gap: var(--space-1); }
 .result-list { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
 .result-list--grid { grid-template-columns: repeat(auto-fit, minmax(min(var(--grid-min, 16rem), 100%), 1fr)); }
-.result-item { display: grid; gap: var(--space-1); min-inline-size: 0; padding: var(--space-4); background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.result-item { display: grid; gap: var(--space-1); min-width: 0; padding: var(--space-4); background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .result-item:hover { border-color: var(--color-border-hover); }
 .result-title { font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
 .result-title:focus-visible { box-shadow: var(--focus-ring-offset); outline: none; }
@@ -27602,31 +27708,31 @@ No other stylesheet is written by hand: a project never adds a file per page. Th
 .result-meta { color: var(--color-muted); }
 .result-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-2); }
-.pagination-link { display: inline-flex; align-items: center; justify-content: center; min-inline-size: var(--size-md); min-block-size: var(--size-md); padding-inline: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); color: var(--color-text); text-decoration: none; }
+.pagination-link { display: inline-flex; align-items: center; justify-content: center; min-width: var(--size-md); min-height: var(--size-md); padding-inline: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); color: var(--color-text); text-decoration: none; }
 .pagination-link:hover { border-color: var(--color-border-hover); background: var(--color-bg-hover); }
 .pagination-link:focus-visible { box-shadow: var(--focus-ring-offset); outline: none; }
 .pagination-link[aria-current="page"] { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); }
 .pagination-link[aria-disabled="true"] { opacity: 0.5; pointer-events: none; }
 .pagination-info { flex-basis: 100%; margin: 0; text-align: center; font-size: var(--font-size-sm); }
-.stat { display: flex; flex-direction: column-reverse; align-items: center; gap: var(--space-1); min-inline-size: 0; text-align: center; }
+.stat { display: flex; flex-direction: column-reverse; align-items: center; gap: var(--space-1); min-width: 0; text-align: center; }
 .stats-grid .stat-value { margin: 0; font-size: var(--font-size-3xl); font-weight: var(--font-weight-bold); overflow-wrap: anywhere; }
 .stat-label { color: var(--color-muted); font-size: var(--font-size-sm); }
 .tag-list { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.tag { display: inline-flex; align-items: center; gap: var(--space-1); max-inline-size: 100%; padding: var(--space-1) var(--space-3); background: var(--color-bg-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-full); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
-.tag a { color: inherit; text-decoration: none; }
-.tag a:focus-visible { box-shadow: var(--focus-ring); outline: none; }
-.tag form { display: contents; }
+.tag { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; padding: var(--space-1) var(--space-3); background: var(--color-bg-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-full); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
+.tag-link { color: inherit; text-decoration: none; }
+.tag-link:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+.tag-form { display: contents; }
 .tag-meta { color: var(--color-muted); font-size: var(--font-size-xs); }
 .tag--removable { padding-inline-end: var(--space-1); }
-.tag-remove { display: inline-flex; align-items: center; justify-content: center; inline-size: 1.5rem; block-size: 1.5rem; padding: 0; background: transparent; border: 0; border-radius: var(--radius-full); color: var(--color-muted); cursor: pointer; }
+.tag-remove { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; padding: 0; background: transparent; border: 0; border-radius: var(--radius-full); color: var(--color-muted); cursor: pointer; }
 .tag-remove:hover { background: var(--color-bg-hover); color: var(--color-text); }
 .tag-remove:focus-visible { box-shadow: var(--focus-ring); outline: none; }
-.progress { inline-size: 100%; block-size: 0.5rem; accent-color: var(--color-primary); }
-.progress-sm { block-size: 0.25rem; }
-.progress-lg { block-size: 0.75rem; }
+.progress { width: 100%; height: 0.5rem; accent-color: var(--color-primary); }
+.progress-sm { height: 0.25rem; }
+.progress-lg { height: 0.75rem; }
 .page-header--hero { padding-block: var(--space-12) var(--space-8); }
 .page-header--hero .page-title { font-size: clamp(var(--font-size-2xl), 6vw, var(--font-size-4xl)); }
-.hub-icon { inline-size: var(--icon-xl); block-size: var(--icon-xl); color: var(--color-primary); }
+.hub-icon { width: var(--icon-xl); height: var(--icon-xl); color: var(--color-primary); }
 ```
 
 | Rule | Detail |
@@ -27906,7 +28012,7 @@ html.theme-light {
 | **Customize through properties** | A component exposes custom properties for what may vary; overriding its selectors from another file is a defect |
 | **No `!important`, no ID selectors** | The `!important` of the print block and of the reduced-motion block is the only exception; both live in `utilities` |
 | **Examples are unwrapped** | The CSS examples in this document are shown without their `@layer` wrapper to stay readable; in a project every rule sits inside its layer |
-| **Lint gate** | A CSS lint test runs in `make test` (Phase 1, no Node and no `package.json`): a unit test in the package that embeds the static files parses every embedded project stylesheet (not the vendored and generated-theme files of the exemption) with a pure-Rust CSS parser (the `lightningcss` crate) and fails on an unlayered rule, `!important`, an ID selector, a selector above `(0,4,1)` in `components`, and a descendant selector whose subject is a bare element under a generic or foreign component class (a component's own block may style its own `dt`, `dd`, `th`, `td`, `pre`, `code`, `input` and `label`, and `.site-footer` its `p` rows), plus every check of "CSS lint rules" above (token-bound values, logical properties, cataloged classes). The same test parses every embedded HTML template and fails on a class in markup that no project stylesheet styles (a cataloged name with no rule renders unstyled just like an invented one), except a page hook or a `data-js-*`/state name that sits beside a styled class; the two lists together are the complete gate |
+| **Lint gate** | A CSS lint test runs in `make test` (Phase 1, no Node and no `package.json`): a unit test in the package that embeds the static files parses every embedded project stylesheet (not the vendored and generated-theme files of the exemption) with a pure-Rust CSS parser (the `lightningcss` crate) and fails on an unlayered rule, `!important`, an ID selector, a selector above `(0,4,1)` in `components`, and a descendant or child selector whose subject is the class of ANOTHER component (a component styles only its own elements: `.search-form-input`, never `.search-form-row > .input`) or a bare element under a generic or foreign component class (a component's own block may style its own `dt`, `dd`, `th`, `td`, `pre`, `code`, `input` and `label`, and `.site-footer` its `p` rows), plus every check of "CSS lint rules" above (token-bound values, logical properties, cataloged classes). The same test parses every embedded HTML template and fails on a class in markup that no project stylesheet styles (a cataloged name with no rule renders unstyled just like an invented one), except a page hook or a `data-js-*`/state name that sits beside a styled class; the two lists together are the complete gate |
 
 ## Reuse Before Creating
 
@@ -27991,15 +28097,15 @@ This rule governs the entire spec — it is not restricted to buttons, not restr
 
 | Rule | Implementation |
 |------|----------------|
-| **Every submit button** | Applies to every `<button type="submit">` and `<input type="submit">` on every page, by the kind of form it submits. A `method="post"` or `method="get"` form (search, filter, export): every rule below. A `method="dialog"` form (a modal's Close and Cancel): exempt, it only closes the dialog. A submit button outside its form (a modal's Confirm) is linked with `form="{form-id}"` and follows the rules of the form it names |
+| **Every submit button** | Applies to every `<button type="submit">` and `<input type="submit">` on every page, by the kind of form it submits. A `method="post"` or `method="get"` form (search, filter, export): every rule below. A `method="dialog"` form (a modal's Close and Cancel): exempt, it only closes the dialog. A submit button outside its form (a modal's Confirm) is linked with `form="{form-id}"` and follows the rules of the form it names. A submit control that has a `name` is ALWAYS a `<button type="submit">`, never an `<input type="submit">`: its label is its content, so showing the loading text never changes the `value` it submits. An `<input type="submit">` is allowed only without a `name` (nothing is submitted for it) |
 | **Single submit only** | Clickable once: from the first submit until the response, a second click, tap or Enter does nothing. With JavaScript, `app.js` blocks any repeat `submit` of that form and marks the button `aria-busy="true"` and `aria-disabled="true"`; it never sets `disabled` during submission, because a disabled button drops its own `name`/`value` from the submitted data |
-| **Show action state** | The button shows it is working: the `.btn[aria-busy="true"]` spinner plus the loading text from `data-loading-text` (Saving..., Searching..., Loading...); never a silent wait |
+| **Show action state** | The button shows it is working: the `.btn[aria-busy="true"]` spinner plus the loading text from `data-loading-text` (Saving..., Searching..., Loading...); never a silent wait. A replaced `<input type="submit">` cannot draw the `::before` spinner, so it shows the loading text as its `value` and `aria-busy` styling only |
 | **Works without JavaScript** | Every action is a real `<form method="post" action="…">` (or `method="get"`) whose submit button is inside it or linked with `form="…"`, and it works with JavaScript off: the server processes it and answers with a redirect and a server-rendered result or flash message (Post/Redirect/Get, so refreshing the result page never submits again; "Step forms" below are the one exception), and the browser's own loading indicator is the progress state. A repeat that arrives while the first submission is still running is stopped by the server ("In-flight guard" below) |
 | **Step forms** | A POST that renders the next step with `200` instead of redirecting (a contact form's review and edit steps, 2FA and passkey enrolment, the setup-token step of the setup wizard) is the one exception to Post/Redirect/Get. The in-flight guard applies to it the same way, and a step that saves state (a pending enrolment, the setup session) reuses what the first submission saved, so it never creates a second one |
 | **In-flight guard** | The server runs one submission of the same form at a time: it keys each state-changing POST on the session (or the owner cookie, or for an anonymous caller the client address), the method, the path and a hash of the body, in memory. A duplicate that arrives while the first is still running waits for it and receives the same response (the same redirect or the same rendered step), without running the action again. The key is dropped 5 seconds after the first finishes, so nothing is stored, nothing survives a restart and a deliberate second submission later runs normally. There is no hidden form field for this |
 | **HTML and CSS first** | No HTML attribute or CSS selector can yet see that a form is submitting: a `:submitting` pseudo-class (CSS Working Group proposal, 2026) and a `preventmultiplesubmits` attribute (WHATWG proposal) are not in any browser. Until one ships, the small `app.js` block below is the only script, a progressive enhancement over the guard above; when browsers ship it, the busy styles move to that selector and the script is removed |
 | **Re-enable on complete** | After an error response the button returns to its normal state so the user can retry; a page restored from the back/forward cache (`pageshow` with `persisted`) starts ready again |
-| **Preserve width** | Button width does not change when the text changes |
+| **Preserve width** | Button width does not change when the text changes: `app.js` records it in the custom property `--btn-hold-width`, which `.btn[aria-busy]` reads as its `min-width`. That CSSOM custom-property write is the one runtime style write the inline-style rules ("No Inline Styles" and the CSP `style-src` row) allow: it adds no `style` attribute to the markup the server sends, so the rendered-page test (which inspects server-rendered HTML) and the CSP `style-src` both stay satisfied |
 
 **Loading Text Examples:**
 
@@ -28026,21 +28132,24 @@ This rule governs the entire spec — it is not restricted to buttons, not restr
 
 ```javascript
 // app.js: every form submits once and shows it is working; without JS the plain POST still works
+// the label of a submit control: a <button> has text content, an <input type="submit"> has its value
+const labelOf = (btn) => (btn.tagName === 'INPUT' ? btn.value : btn.textContent);
+const setLabel = (btn, text) => { if (btn.tagName === 'INPUT') btn.value = text; else btn.textContent = text; };
 function setBusy(form, busy) {
   // form.elements also holds submit buttons linked from outside with form="…"
   Array.from(form.elements).filter((el) => el.type === 'submit').forEach((btn) => {
     if (busy) {
-      btn.dataset.idleText ??= btn.textContent;
-      // hold the width so the loading text never resizes the button
-      btn.style.minWidth = `${btn.offsetWidth}px`;
+      btn.dataset.idleText ??= labelOf(btn);
+      // hold the width so the loading text never resizes the button: the one runtime style write, a CSS custom property read by .btn[aria-busy]
+      btn.style.setProperty('--btn-hold-width', `${btn.offsetWidth}px`);
       btn.setAttribute('aria-busy', 'true');
       btn.setAttribute('aria-disabled', 'true');
-      if (btn.dataset.loadingText) btn.textContent = btn.dataset.loadingText;
+      if (btn.dataset.loadingText) setLabel(btn, btn.dataset.loadingText);
     } else {
       btn.removeAttribute('aria-busy');
       btn.removeAttribute('aria-disabled');
-      if (btn.dataset.idleText) btn.textContent = btn.dataset.idleText;
-      btn.style.minWidth = '';
+      if (btn.dataset.idleText) setLabel(btn, btn.dataset.idleText);
+      btn.style.removeProperty('--btn-hold-width');
     }
   });
   if (busy) form.dataset.submitting = 'true'; else delete form.dataset.submitting;
@@ -28061,8 +28170,8 @@ window.addEventListener('pageshow', (event) => {
 ```
 
 ```css
-/* busy submit button: a spinner before the label, width held by app.js, no second click */
-.btn[aria-busy="true"] { pointer-events: none; }
+/* busy submit button: a spinner before the label, width held by --btn-hold-width (set by app.js), no second click */
+.btn[aria-busy="true"] { pointer-events: none; min-width: var(--btn-hold-width, auto); }
 .btn[aria-busy="true"]::before {
   content: "";
   display: inline-block;
@@ -28071,7 +28180,7 @@ window.addEventListener('pageshow', (event) => {
   height: 1em;
   border-radius: 50%;
   border: 2px solid currentColor;
-  border-right-color: transparent;
+  border-inline-end-color: transparent;
   animation: btn-spin 0.8s linear infinite;
 }
 @keyframes btn-spin { to { transform: rotate(360deg); } }
@@ -28171,7 +28280,7 @@ window.addEventListener('pageshow', (event) => {
 |-----------|---------------------------------------|
 | Button | default, hover, active, `:focus-visible`, disabled, loading (`aria-busy`, spinner, stable width) |
 | Link | default, hover, `:focus-visible`, current page (`aria-current="page"`) |
-| Input, select, textarea | default, hover, focus, invalid (`aria-invalid` plus a message), disabled, read-only |
+| Input, select, textarea | default, hover, focus, invalid (`aria-invalid` plus a message), disabled, read-only (`readonly` on an input or textarea; a `<select>` has no such attribute, so a read-only select is drawn as a read-only `.input` text field showing the chosen label, with a hidden field carrying the value when it must still be submitted, never as `disabled`, which is its own state and is not submitted) |
 | Toggle, checkbox, radio | off, on, focus, off+disabled, on+disabled, indeterminate (checkbox) |
 | Tile or card picker | default, hover, selected (check mark), focus, disabled |
 | Badge, status | ok, warning, error, info, neutral (never color alone: an icon or text too) |
@@ -28182,7 +28291,7 @@ window.addEventListener('pageshow', (event) => {
 | Search form, filter bar | default, the submit states of "Submit Button Behavior", invalid query (`aria-invalid` plus a message), no results (an `.empty-state` below) |
 | Result item | default, hover, `:focus-visible` on its link, a long title and a long URL (wrap, never overflow) |
 | Pagination | first page (Previous disabled), middle page, last page (Next disabled), one page (not shown), `:focus-visible` |
-| Tag | default, hover, `:focus-visible`, removable |
+| Tag | default, hover, `:focus-visible`, removable (only for a project that uses `.tag--removable`; the gallery draws it with an inert form whose action is `#`, so no project feature or route is needed) |
 | Stat | a short and a long value, wrapping at 320 px |
 | Progress | determinate, indeterminate |
 
@@ -30990,12 +31099,12 @@ fn render_fallback_error(status: StatusCode, wants_json: bool) -> Response {
 {% extends "layouts/public.html" %}
 
 {% block content %}
-<div class="error-page">
-  <h1>{{ status_code }}</h1>
-  <h2>{{ status_text }}</h2>
+<section class="stack text-center" aria-labelledby="error-title">
+  <h1 class="page-title" id="error-title">{{ status_code }}</h1>
+  <p class="page-lead">{{ status_text }}</p>
   <p>{{ message }}</p>
   <a href="/" class="btn">Go Home</a>
-</div>
+</section>
 {% endblock %}
 ```
 
@@ -31173,6 +31282,16 @@ fn next_theme(current: &str) -> &'static str {
 **Theme switching (shared):**
 
 **Note:** Per "HTML5 & CSS Over JavaScript" rules - CSS does all theming via variables. The SERVER reads the `theme` cookie (or DB preference) and renders the class on `<html>` — no FOUC, no JS required to load the correct theme. `auto` renders `theme-auto`, whose pure CSS follows `prefers-color-scheme` — no `matchMedia` needed. The toggle itself is a small POST form whose hidden value is always the server-computed `next_theme()` result; without JS it submits and the page reloads; external JS sends the SAME POST in the background and switches the class in place with no reload, so the preference still reaches the server (and the DB for a signed-in user) on every click:
+
+```css
+/* theme-auto follows the OS preference - pure CSS, no JS detection */
+@media (prefers-color-scheme: light) {
+  html.theme-auto { /* same variables as html.theme-light */ }
+}
+@media (prefers-color-scheme: dark) {
+  html.theme-auto { /* same variables as html.theme-dark */ }
+}
+```
 
 ```javascript
 // Progressive enhancement (a block of the external static/js/app.js). Without JS the form submits, the server sets the
@@ -31912,6 +32031,8 @@ Full CSS rules (custom properties, theming, layout): see "CSS Rules" earlier in 
 
 **All styles MUST be in CSS files, not HTML elements.**
 
+**The one runtime exception:** a script may write a CSS custom property through the CSSOM (`element.style.setProperty('--btn-hold-width', …)`, "Submit Button Behavior"). It never writes a `style` attribute in markup the server sends or a template renders, and no other property is set from script.
+
 ### Frontend UI Elements
 
 **NEVER use default JavaScript UI elements. ALWAYS use custom styled components.**
@@ -32184,7 +32305,7 @@ widgets with the hex values from `dark_palette()`/`light_palette()`.
 
 **Theme Switching:**
 - Provide the theme control in the UI (one cycle button in the header whose icon shows the current mode, ☀️ Light / 🌙 Dark / 🔄 Auto, and the three named choices on the Preferences page) as a POST form that sets the `theme` cookie (guests) or saves the DB preference (logged-in) - works without JS
-- Apply theme class to `<html>` element: `theme-light`, `theme-dark` (no class for `auto`)
+- Apply theme class to `<html>` element: `theme-light`, `theme-dark`, `theme-auto`
 - The toggle's target is always the NEXT mode computed server-side from the
   current preference (`next_theme()`, dark → light → auto → dark) - never a
   hardcoded value. This is what makes repeated clicks keep cycling instead of
@@ -32321,7 +32442,7 @@ server:
 
 | Rule | Behavior |
 |------|----------|
-| **Format** | `md` is Markdown, rendered by the project's Markdown renderer with every heading level shifted down by two (`#` renders as `<h3>`, `##` as `<h4>`, capped at `<h6>`), because each card already has its one `<h2>` and the page its one `<h1>`; the same shift applies to the headings of an `html` body. `html` is a fragment (no `<html>`, `<head>` or `<body>`). `txt` is plain text: HTML-escaped, a blank line starts a paragraph. `header` and `footer` are `html` only |
+| **Format** | `md` is Markdown, rendered by the project's Markdown renderer with its headings re-leveled so levels are never skipped: the shallowest heading level present in the body becomes `<h3>` (a body that starts with `##` gets `<h3>` for it, not `<h4>`), each deeper level keeps its offset from it but is never more than one level below the heading before it, and nothing goes below `<h6>`, because each card already has its one `<h2>` and the page its one `<h1>`; the same re-leveling applies to the headings of an `html` body. `html` is a fragment (no `<html>`, `<head>` or `<body>`). `txt` is plain text: HTML-escaped, a blank line starts a paragraph. `header` and `footer` are `html` only |
 | **Sanitizing** | Every body is sanitized before it renders; nothing the operator writes can run script. `header` and `footer` use the strict policy of "Footer Customization → Custom HTML Validation". `about`, `privacy` and `terms` (after Markdown rendering) use the same policy plus `table`, `thead`, `tbody`, `tr`, `th`, `td`, `pre`, `code`, `blockquote`, `hr`, `dl`, `dt`, `dd`, `sup`, `sub`, so ordinary documents keep their tables and code blocks. No policy allows `<h1>`: the page title is the page's one `<h1>`, and the card already has its one `<h2>`, so a heading in any operator body, Markdown or HTML, is `<h3>` or lower (the two-level shift of the Format row: `#` and an HTML `<h1>` become `<h3>`, `<h2>` becomes `<h4>`, capped at `<h6>`) |
 | **Language** | A `body` map picks the request's resolved language (PART 31 → "I18N & A11Y"), then its `default` key, then the built-in content. A plain string is used for every language |
 | **Variables** | The placeholders of "Footer Customization → Available Footer Variables" work in every body |
@@ -33080,7 +33201,7 @@ pub fn build_cors_layer(cors_config: &str) -> CorsLayer {
 | Method is `POST`, `PUT`, `PATCH`, or `DELETE` | Read-only methods (`GET`, `HEAD`, `OPTIONS`) cannot change state |
 | Request targets a frontend route (HTML page/form) — NOT `/api/**` and NOT a compatibility-layer route | CSRF is frontend-only; the backend never validates it (see "Scope") |
 | The request is a browser request that carries cookies: it authenticates via session cookie, or it is a public FRONTEND form (no `Authorization` header either way) | Bearer credentials are not auto-attached by browsers, so cross-site forgery has no vector |
-| `Origin` (or `Referer` if `Origin` absent) indicates a cross-site or unknown source, OR the route is a public frontend form | Authenticated same-origin requests with a Strict session cookie are CSRF-safe; public forms still require the double-submit token on every state-changing submission, including same-origin posts, to enforce the documented form-integrity contract |
+| `Origin` (or `Referer` if `Origin` absent) indicates a cross-site or unknown source, OR the route is a public frontend form | Authenticated same-origin requests on a session route with a Strict session cookie are CSRF-safe; public forms still require the double-submit token on every state-changing submission, including same-origin posts, to enforce the documented form-integrity contract |
 
 **Bypass the CSRF check (no validation, no token needed) if ANY of these are true:**
 
@@ -33090,7 +33211,7 @@ pub fn build_cors_layer(cors_config: &str) -> CorsLayer {
 | `Authorization: Bearer …` header present | Bearer auth — caller proves possession of a credential the browser cannot auto-attach. CSRF protects against forgery of *cookie* auth; this is a different auth model. |
 | Public BACKEND endpoint (no auth required, under `/api/**`) | Nothing to forge — the endpoint is open to anyone with no session to abuse. A public FRONTEND form (registration, contact, guest preferences) is NOT exempt: it carries the token. |
 | Method is `GET`, `HEAD`, or `OPTIONS` | Safe per RFC 9110. Must not mutate product or durable business state. Sanctioned exceptions are idempotent writes to the visitor's own preference cookies (theme, lang, `_pref_`) through the consent-gated preference import and `?lang=` link, plus security-only initialization or refresh of the non-authenticating `csrf_token` cookie required to render frontend forms. CSRF cookie writes never update a database or resource and do not occur on HEAD/OPTIONS. |
-| `Origin` matches the app's own host AND session cookie is `SameSite=Strict` | The browser already blocked cross-site cookie attachment; the token is redundant. (Same-origin + Lax SameSite cookie still gets the token check on cross-site POST forms.) |
+| `Origin` matches the app's own host AND the route authenticates with a session cookie that is `SameSite=Strict` (an authenticated session route) | The browser already blocked cross-site cookie attachment; the token is redundant. This bypass NEVER covers a public frontend form, not even when a signed-in visitor submits it: that form keeps its token because the form-integrity contract, not the session, is what the token enforces. (Same-origin + Lax SameSite cookie still gets the token check on cross-site POST forms.) |
 | WebSocket upgrade request (`Upgrade: websocket`) | Auth happens at the connection level, then per-message; CSRF tokens don't fit the WS lifecycle. |
 | Endpoint is in the explicit `web.csrf.exempt_paths` allow-list | Operator-declared exception for FRONTEND endpoints only (e.g. a cross-site POST to a frontend callback). Backend routes are never subject to CSRF and need no entry. |
 
@@ -35626,7 +35747,7 @@ On first run, a one-time setup token is generated and displayed once only to an 
 
 | Step | Action |
 |------|--------|
-| 1 | Server generates one-time setup token (shown once on an interactive operator TTY; never logged or written to a file) |
+| 1 | Server generates one-time setup token (plaintext shown once on an interactive operator TTY and never logged or written to a file; only its SHA-256 hash is stored in `{config_dir}/setup_token.txt`) |
 | 2 | User navigates to `/server/{admin_path}` |
 | 3 | User enters setup token |
 | 4 | The token form POSTs to `/server/{admin_path}/setup`; validate it and render the first wizard page with `200` at that same URL (do not redirect) |
@@ -35857,7 +35978,7 @@ Admin clicks "Invite New Admin"
 - Both emails must be verified before use, while email verification is in effect (`server.users.registration.require_email_verification` is `true` AND SMTP works); otherwise they are auto-verified (PART 18)
 - Account email changes require current password + 2FA (if enabled)
 - Notification email changes require the current password (no 2FA step). A changed address is held in `email_verifications` (`purpose` `account` or `notification`) and the previous address stays active until the link is used; then `admins.email` or `admins.notification_email` is replaced and its `*_verified` flag set. When verification is not in effect the change applies at once and the flag is set to 1. A NULL `notification_email` means the account email is used
-- **All email features require working SMTP** - if SMTP unavailable, no emails sent
+- **All email features require working SMTP** - if SMTP unavailable, no emails are sent, and a user-initiated email change follows the "verification not in effect" case above (it applies at once after its password and 2FA proof)
 
 **Admin Profile Email Settings:**
 ```
@@ -36167,6 +36288,7 @@ Admin Panel Header:
 | `/server/{admin_path}/security/reports` | GET | Security Reports | Researcher report triage list (detail: `/server/{admin_path}/security/reports/{tracking_id}`) |
 | `/server/{admin_path}/security/keypair` | GET | Security Keypair | Project PGP keypair: status, rotate, export, import, delete |
 | `/server/{admin_path}/security/thanks` | GET | Acknowledgments | Manage the public hall-of-fame listings |
+| `/server/{admin_path}/security/policy` | GET | Disclosure Policy | Edit the public disclosure policy Markdown (`web.security.policy`), with Save and Reset to default |
 | `/server/{admin_path}/security/blocked-ips` | GET | Blocked IPs | Runtime IP blocks, with the manual Add Block form (`security/allowlist` and `security/locked-accounts` are separate rows) |
 | `/server/{admin_path}/security/locked-accounts` | GET | Locked Accounts | Locked user and admin accounts with the Unlock action |
 | `/server/{admin_path}/logs/audit` | GET | Audit Log | Searchable audit entries |
@@ -36178,7 +36300,8 @@ Admin Panel Header:
 | `/server/{admin_path}/notifications` | GET | Notifications | Server-wide notification policy |
 | `/server/{admin_path}/admins` | GET | Administrators | Server Admin accounts and invitations (`/server/{admin_path}/admins/invite`) |
 | `/server/{admin_path}/security/auth/{kind}` | GET | Identity Providers | The provider list of one kind (`{kind}` is `oidc`, `ldap` or `saml`: three rows; each kind has `/server/{admin_path}/security/auth/{kind}/new` and `/server/{admin_path}/security/auth/{kind}/{provider}` pages in the nested table) |
-| `/server/{admin_path}/nodes/settings` | GET | Node Settings | Cluster settings (also `/server/{admin_path}/nodes/remove` and `/server/{admin_path}/nodes/{node}`) |
+| `/server/{admin_path}/nodes/settings` | GET | Node Settings | Cluster settings and this node's identity |
+| `/server/{admin_path}/nodes/remove` | GET | Leave Cluster | The confirmation page for removing THIS node from the cluster (the typed word `LEAVE`; its `POST` is in the Cluster contract, PART 34) |
 | `/server/{admin_path}/{admin_username}/profile` | GET | Admin Profile | The signed-in admin's own profile, API token regeneration and password change (`/server/{admin_path}/{admin_username}/profile/security` is its security page, PART 17 "Admin - Profile") |
 | `/server/{admin_path}/{admin_username}/preferences` | GET | Admin Preferences | The signed-in admin's own preferences (appearance and notification delivery; the interface language is the `/server/preferences` setting, not an admin preference) |
 | `/server/{admin_path}/{admin_username}/notifications` | GET | Admin Notifications | The signed-in admin's own notification center |
@@ -36221,7 +36344,7 @@ GET routes under the admin session that answer with a file, not an HTML page. Th
 
 #### Admin web actions (HTML, no JavaScript)
 
-**Every row is a form `POST` from an admin session** (cookie `admin_session`, CSRF token, `application/x-www-form-urlencoded` unless the row says `multipart/form-data`), answers `303` back to the page (a preview row, the first step of the TOTP and passkey flows and the TOTP code step answer `200` with the page instead, so no secret travels in a URL), and calls the same service as the paired API route. A settings form is a `POST` to the same path as its `GET` page and submits the setting keys of that page's Settings table verbatim as field names; a toggle is a checkbox preceded by a hidden `0` field of the same name. A destructive row carries a typed `confirm` field. A password confirmation field is named `confirm_password` in every form and API body; when present it must equal the password it confirms (`422` otherwise), and an API body does not require it. Sections whose feature contract has its own web-action table (Setup, Tor and I2P, Updates, Nodes, Moderation, Invites, Organizations, compliance standards and breaches, profile security) keep those rows there; together they are the action registry, and a form with no row in any of them must not be mounted. A `{kind}` in a web row stands for three rows, one each for `oidc`, `ldap` and `saml`, and in its paired API path for the three concrete API routes of the inventory (`/api/{api_version}/server/{admin_path}/security/auth/oidc/providers`, `/api/{api_version}/server/{admin_path}/security/auth/ldap/providers`, `/api/{api_version}/server/{admin_path}/security/auth/saml/providers` and their `/{provider}`, `/test` forms); the route drift test expands `{kind}` over those three values and compares each result with the API inventory.
+**Every row is a form `POST` from an admin session** (cookie `admin_session`, CSRF token, `application/x-www-form-urlencoded` unless the row says `multipart/form-data`), answers `303` back to the page (a preview row, the first step of the TOTP and passkey flows and the TOTP code step answer `200` with the page instead, so no secret travels in a URL; the backup restore row answers `202` with a rendered "Restoring" page, "Restore while serving"), and calls the same service as the paired API route. A settings form is a `POST` to the same path as its `GET` page and submits the setting keys of that page's Settings table verbatim as field names; a toggle is a checkbox preceded by a hidden `0` field of the same name. A destructive row carries a typed `confirm` field. A password confirmation field is named `confirm_password` in every form and API body; when present it must equal the password it confirms (`422` otherwise), and an API body does not require it. Sections whose feature contract has its own web-action table (Setup, Tor and I2P, Updates, Nodes, Moderation, Invites, Organizations, compliance standards and breaches, profile security) keep those rows there; together they are the action registry, and a form with no row in any of them must not be mounted. A `{kind}` in a web row stands for three rows, one each for `oidc`, `ldap` and `saml`, and in its paired API path for the three concrete API routes of the inventory (`/api/{api_version}/server/{admin_path}/security/auth/oidc/providers`, `/api/{api_version}/server/{admin_path}/security/auth/ldap/providers`, `/api/{api_version}/server/{admin_path}/security/auth/saml/providers` and their `/{provider}`, `/test` forms); the route drift test expands `{kind}` over those three values and compares each result with the API inventory.
 
 | Web action | Form fields | Paired API route |
 |------------|-------------|------------------|
@@ -36295,6 +36418,7 @@ GET routes under the admin session that answer with a file, not an HTML page. Th
 | `POST /server/{admin_path}/backup/{id}/delete` | `confirm` (the backup id, typed; checked by the form handler only) | `DELETE /api/{api_version}/server/{admin_path}/backup/{id}` |
 | `POST /server/{admin_path}/logs/{type}/clear` | `confirm` (the typed word `CLEAR`); `audit` is refused | `DELETE /api/{api_version}/server/{admin_path}/logs/{type}` |
 | `POST /server/{admin_path}/security/reports/{tracking_id}` | `status`, `severity`, `researcher_comment`, `disclosure_date`, `cve_id` | `PATCH /api/{api_version}/server/{admin_path}/security/reports/{tracking_id}` |
+| `POST /server/{admin_path}/security/policy` | `policy` (Markdown, at most 65,536 bytes; Reset is `POST /server/{admin_path}/security/policy/reset` with no fields) | `PUT /api/{api_version}/server/{admin_path}/security/policy` (Reset: `DELETE`) |
 | `POST /server/{admin_path}/security/blocked-ips` | `ip`, `reason`, `duration` (the same fields, format and bounds as the API body; an empty `duration` is a permanent block) | `POST /api/{api_version}/server/{admin_path}/security/blocked-ips` |
 | `POST /server/{admin_path}/security/blocked-ips/{ip}/delete` | none | `DELETE /api/{api_version}/server/{admin_path}/security/blocked-ips/{ip}` |
 | `POST /server/{admin_path}/security/blocked-ips/{ip}/extend` | `duration` (for example `1h`, `24h`, `7d`) | `PATCH /api/{api_version}/server/{admin_path}/security/blocked-ips/{ip}` with `{ "extend": "{duration}" }` |
@@ -36453,12 +36577,15 @@ GET routes under the admin session that answer with a file, not an HTML page. Th
 | Setting | Control | Default | Restart | Description |
 |---------|---------|---------|---------|-------------|
 | `admin_path` | Text | `administration` | Reload | Custom admin panel path (see PART 17) |
-| `rate_limit.requests` | Number | `0` | No | Requests per window (0 = project default) |
-| `rate_limit.window` | Duration | `1 minute` | No | Rate limit window |
+| `rate_limit.read.requests` | Number | `120` | No | Read (GET/HEAD) requests per window, per IP |
+| `rate_limit.write.requests` | Number | `10` | No | Write (POST/PUT/PATCH/DELETE) requests per window, per IP |
+| `rate_limit.health.requests` | Number | `120` | No | Health/status requests per window, per IP |
+| `rate_limit.global_burst` | Number | `240` | No | Absolute ceiling across all endpoint types per client identity (per IP anonymous, per token authenticated) |
+| `rate_limit.{class}.window` | Duration | `60` (seconds) | No | Per-class rate limit window, integer seconds 1 to 86,400 ("Duration controls") |
 | `web.cors` | Text | `*` | No | The ONE CORS setting (a full key, not under `server.`; PART 16 "CORS"): `*` (the default, which lets origin resolution continue), a comma-separated list of origins, or empty to disable CORS. There is no separate enable switch or methods setting: the allowed methods are those of the matched route |
-| `csp.enabled` | Toggle | On | No | Content Security Policy |
-| `hsts.enabled` | Toggle | On | No | HTTP Strict Transport Security |
-| `hsts.max_age` | Duration | `1 year` | No | HSTS max age |
+| `web.csp.enabled` | Toggle | On | No | Content Security Policy (a full key, not under `server.`; PART 16 "Content Security Policy") |
+| `web.hsts.enabled` | Toggle | On | No | HTTP Strict Transport Security (a full key, not under `server.`) |
+| `web.hsts.max_age_seconds` | Duration | `63072000` (seconds; 2 years) | No | HSTS max age in seconds (a full key, not under `server.`); `0` disables HSTS and the page shows the startup warning, below `31536000` makes the site preload-ineligible |
 
 #### Account Lockout Section
 
@@ -36484,7 +36611,7 @@ GET routes under the admin session that answer with a file, not an HTML page. Th
 
 **Duration controls.** A `Duration` control in these tables is a number input in SECONDS (`<input type="number" min="1" step="1">` with the unit shown in its label and the default shown in a human form, "60 seconds (1 minute)"); the form posts the key with that integer, and the API takes the same integer. The server writes it in the configuration's own type for the key: integer seconds where the key is seconds (every `rate_limit.{class}.window`, range 1 to 86,400), a duration string (`"15m"`) where the key is a duration; a non-integer or out-of-range value answers `422` and the page shows it next to the field.
 
-**Security settings API contract.** The keys of the three tables above (Security, Account Lockout and IP Blocking) are the complete set of the security settings page and of `GET` and `PATCH` /api/{api_version}/server/{admin_path}/security/settings`; no other key is readable or writable there. The other `server.security.*` keys have their own pages and routes (authentication, tokens, blocklists, breach detection, and the allowlist and blocked IPs at `security/allowlist` and `security/blocked-ips`). The keys are relative to `server.` (`admin_path`, `rate_limit.read.requests`, `ip_block.max_duration`, and `{class}` in `rate_limit.{class}.window` is `read`, `write` or `health`); the web form posts them verbatim and in JSON they nest as in the YAML tree. `PATCH` takes a partial body such as `{ "rate_limit": { "read": { "requests": 240 } } }` (an omitted key is unchanged, an unknown key answers `400`, an invalid value `422`) and every response uses the standard envelope `{ "ok": true, "data": { ... } }`: `GET` returns `data` with `settings`, the nested object of every key of the three tables, and `PATCH` returns the updated `settings` object.
+**Security settings API contract.** The keys of the three tables above (Security, Account Lockout and IP Blocking) are the complete set of the security settings page and of `GET` and `PATCH` /api/{api_version}/server/{admin_path}/security/settings`; no other key is readable or writable there. The other `server.security.*` keys have their own pages and routes (authentication, tokens, blocklists, breach detection, and the allowlist and blocked IPs at `security/allowlist` and `security/blocked-ips`). The keys are relative to `server.` (`admin_path`, `rate_limit.read.requests`, `ip_block.max_duration`, and `{class}` in `rate_limit.{class}.window` is `read`, `write` or `health`) EXCEPT the keys written with a `web.` prefix (`web.cors`, `web.csp.enabled`, `web.hsts.enabled`, `web.hsts.max_age_seconds`), which are full keys; the web form posts every key verbatim and in JSON they nest as in the YAML tree, so a `web.` key nests under a top-level `web` object (`{ "web": { "hsts": { "enabled": false } } }`), never under `server`. `PATCH` takes a partial body such as `{ "rate_limit": { "read": { "requests": 240 } } }` (an omitted key is unchanged, an unknown key answers `400`, an invalid value `422`) and every response uses the standard envelope `{ "ok": true, "data": { ... } }`: `GET` returns `data` with `settings`, the nested object of every key of the three tables, and `PATCH` returns the updated `settings` object.
 
 #### SSL/TLS Section (`/server/{admin_path}/ssl`)
 
@@ -37258,6 +37385,9 @@ Setup writes every choice to the file that supplies that key, which on a fresh i
 | `/api/{api_version}/server/{admin_path}/security/reports` | GET | List security reports: the standard pagination envelope (`page` default 1, `limit` default 250, 1–250, out of range `422`; the response carries `data` and `pagination`), newest first, filter `status`; each item holds the metadata only, never the encrypted body |
 | `/api/{api_version}/server/{admin_path}/security/reports/{tracking_id}` | GET | One report: metadata, status, researcher comment, disclosure date and the decrypted body (the decrypting action is audited) |
 | `/api/{api_version}/server/{admin_path}/security/reports/{tracking_id}` | PATCH | Update `status`, `severity`, `researcher_comment`, `disclosure_date` and `cve_id`; the page form is `POST /server/{admin_path}/security/reports/{tracking_id}` |
+| `/api/{api_version}/server/{admin_path}/security/policy` | GET | The operator policy: `200` with `{ "ok": true, "data": { "policy": "...", "is_default": false } }` (`policy` is the effective Markdown, `is_default` true when the setting is empty) |
+| `/api/{api_version}/server/{admin_path}/security/policy` | PUT | Replace the policy with `{ "policy": "..." }` (at most 65,536 bytes, else `422`); answers the same body as GET |
+| `/api/{api_version}/server/{admin_path}/security/policy` | DELETE | Reset to the built-in default (`200`, same body as GET with `is_default` true) |
 
 ### Admin - Server Admins (`/api/{api_version}/server/{admin_path}/admins/`)
 
@@ -37627,11 +37757,19 @@ Passkey rename PATCH uses `{ "name": "…" }`, trimmed to 1–64 Unicode charact
 
 **Server generates the complete command string:**
 ```rust
-fn generate_agent_connection_command(server_url: &str, token: &str) -> String {
+fn generate_agent_connection_command(server_url: &str, token: &str, org_slug: Option<&str>) -> String {
     // the token reaches the agent on standard input, never as a process argument
-    format!("printf '%s\\n' '{}' | projectname-agent --server {} --token-file -", token, server_url)
+    let mut cmd = format!("printf '%s\\n' '{}' | projectname-agent --server {} --token-file -", token, server_url);
+    // an org token also names its organization: the register route needs the slug
+    if let Some(slug) = org_slug {
+        cmd.push_str(" --org ");
+        cmd.push_str(slug);
+    }
+    cmd
 }
 ```
+
+**Scope and route resolution.** The token prefix says the scope (`adm_` admin, `usr_` user, `org_` organization); the agent builds its register route from it. An `org_` token alone does not name its organization, so the enrollment carries the slug: the generated command ends with `--org {slug}` (the flag is also read from `{PROJECT_NAME}_AGENT_ORG` and `agent.org`), the slug is shown with the token, and an `org_` token with no slug is an error ("an organization agent needs --org"), never a guess and never an enumeration of organizations. `adm_` and `usr_` agents need no slug.
 
 **Agent Name Default:**
 ```rust
@@ -37751,6 +37889,7 @@ Agents can belong to admin, user, or org scope. Same API pattern, different rout
 | `{base}/register` | POST | Agent | Agent self-registration (one-time) |
 | `{base}/heartbeat` | POST | Agent | Agent health check / keepalive |
 | `{base}/report` | POST | Agent | Submit collected data (project-specific) |
+| `{base}/policy` | GET | Agent | The signed instructions for this agent after `after_seq`, oldest first ("Server-to-Agent Instructions"); only for an agent whose direction is `receive` or `both` |
 | `{base}/agent/binaries/{project_name}-agent-{os}-{arch}` | GET | Agent | Download the agent binary for self-update ("Agent Auto-Update") |
 
 **Token Access:**
@@ -37763,7 +37902,7 @@ Agents can belong to admin, user, or org scope. Same API pattern, different rout
 |-------|------|
 | **Token "once"** | The token in the connection command is the agent's own credential, shown once and valid until an agent registers with it, for the registration window chosen on the add page (`1 hour`, `24 hours` (the default, also the API default), `7 days` or `no limit`). "Used once" means ONE registration: a second `register` call with the same token is `409 CONFLICT`. After registration the same token stays the agent's credential for `heartbeat` and `report` until it is regenerated or revoked |
 | **Registration request** | `hostname`, `os`, `arch`, `version`, `tags`, `interval_seconds` (the agent's collection interval) and the optional `display_name` (the agent's `identity.display_name`). The name chosen on the add page, stored with the token, wins; otherwise the server names the agent `display_name` when it is set, valid and unique within its scope and owner, otherwise the short `hostname` (the part before the first `.`, as `hostname -s`), with `-2`, `-3` appended on a clash |
-| **Heartbeat** | `POST {base}/heartbeat`, body `{"uptime_seconds": n, "interval_seconds": n, "version": "...", "update_available": "..."}`; the server stores `last_seen_at`, the IP address, `uptime_seconds` (shown on the detail page) and the latest `interval_seconds` |
+| **Heartbeat** | `POST {base}/heartbeat`, body `{"uptime_seconds": n, "interval_seconds": n, "version": "...", "update_available": "...", "update_required": "..."}`; `update_available` is the newer eligible version or `""`, `update_required` is the `server.update.agent_min_version` the agent is below or `""`; the server stores `last_seen_at`, the IP address, `uptime_seconds` (shown on the detail page), the latest `interval_seconds` and both update fields (a non-empty `update_required` shows as a warning on the agent's detail page and in the Notification Center) |
 | **Report** | `POST {base}/report`, body `{"samples": [ ... ]}` with at most `collection.batch_size` samples, oldest first. One sample is one collection cycle: `recorded_at` (RFC 3339 UTC), the metric fields of `agent_metrics` and an optional `custom_metrics` JSON object. The server stores one `agent_metrics` row per sample, `custom_metrics` as JSON text. `collection.buffer_size` is how many samples the agent keeps while offline; the oldest are dropped first |
 | **Liveness** | An agent is `online` while a heartbeat or report arrived within the last 90 seconds (three missed 30-second heartbeats), `offline` after that, and `pending` until its first registration completes. The server derives `status` from `last_seen_at`; it is not agent-reported |
 | **Health** | `Error` when the agent is offline, or any of `cpu_percent`, `memory_percent`, `disk_percent` is 95 or higher; `Warn` when any is 80 or higher, or the newest sample is older than three times the agent's `interval_seconds` (stored from registration and every heartbeat); otherwise `Good`. An agent with no samples yet is `Warn`. These are fixed constants, not settings |
@@ -38175,7 +38314,13 @@ server:
 - Email reminders are sent only when the shared SMTP transport-availability check is true
 - User/admin can permanently dismiss reminders in settings
 - Never more than one reminder per 6-month period
-- Include one-click "Set up now" and "Don't remind me" links
+- Include a "Set up now" link (`{setup_link}`) and a "Don't remind me" link (`{dismiss_link}`)
+
+**MFA reminder link contract.** Both links are stateless signed links to `{app_url}/server/auth/mfa-reminder/{token}/setup` and `{app_url}/server/auth/mfa-reminder/{token}/dismiss`. `{token}` is `{account_type}.{account_id}.{expires_at}.{hex HMAC-SHA256}` (`account_type` is `admin` or `user`, `expires_at` Unix seconds) with the MAC over `mfa-reminder|{purpose}|{account_type}|{account_id}|{expires_at}` keyed with `installation_secret` (previous value accepted through its rotation grace), compared in constant time; nothing is stored and a token is valid only for its own purpose and account. It expires 30 days after the email is sent (fixed). The reminder is never sent to an account that already has MFA or a `mfa_reminder_dismissed_at`.
+- `GET .../setup` changes nothing: it sends the signed-in account to its MFA setup page (`/server/{admin_path}/security/mfa` for an admin, `/users/security/mfa` for a user) and a signed-out visitor to sign-in first with that page as the return target. The link signs nobody in.
+- `GET .../dismiss` changes nothing either (mail scanners prefetch links): it renders one page with a single CSRF-protected `POST` button, "Don't remind me again", and the POST stores `mfa_reminder_dismissed_at`, answers `303` to a confirmation page, and works without signing in because the token is the proof. Repeating it is harmless (idempotent), so there is no replay state to keep.
+- An invalid, tampered or expired token answers one generic `410` page ("This link is no longer valid") with a sign-in link; it never says whether the account exists, which type it is or whether MFA is already on.
+- Dismissing is permanent until the account turns it back on in its security settings (which clears `mfa_reminder_dismissed_at`); enabling MFA stops the reminders without touching it. The in-app banner follows the same column.
 
 **SMTP Check for Email Reminders:**
 ```rust
@@ -38787,6 +38932,48 @@ These are separate canonical templates because the template language supports pl
 |----------|-------------|
 | `{ip}` | IP address where password was changed |
 | `{method}` | How changed (direct, reset link, admin reset) |
+
+### recovery_key_used
+| Variable | Description |
+|----------|-------------|
+| `{keys_remaining}` | Recovery keys still unused after this one, as a decimal integer (never a key) |
+| `{ip}` | IP address that used the key |
+
+### mfa_reminder
+| Variable | Description |
+|----------|-------------|
+| `{setup_link}` | Signed "Set up now" URL (full URL; see "MFA reminder link contract") |
+| `{dismiss_link}` | Signed "Don't remind me" URL (full URL) |
+| `{expires}` | When both links expire (30 days after sending) |
+
+### update_available
+| Variable | Description |
+|----------|-------------|
+| `{current_version}` | Running version |
+| `{new_version}` | Newest eligible version |
+| `{channel}` | Release channel (`stable`, `beta` or `devel`) |
+
+### update_installed
+| Variable | Description |
+|----------|-------------|
+| `{previous_version}` | Version before the update |
+| `{new_version}` | Version now installed |
+
+### update_failed
+| Variable | Description |
+|----------|-------------|
+| `{version}` | Version that could not be installed |
+| `{stage}` | Where it failed: `checksum` or `replace` |
+| `{reason}` | Failure reason (never contains paths outside the data directories or credentials) |
+
+### maintenance_recovered
+| Variable | Description |
+|----------|-------------|
+| `{cause}` | `self_healing` or `operator_restart` |
+| `{recovered_at}` | When the server left maintenance mode |
+| `{status}` | Health status after recovery (`healthy` or `degraded`) |
+
+**Data and translation rules for these variables.** Every value is plain text built server-side from the event record, never from request input. Counts and versions are formatted without grouping separators; times use the same locale-aware date/time formatting as `{timestamp}`. The enumerated values (`channel`, `stage`, `cause`, `status`) are sent as stable slugs and, per PART 31, translated to display words BEFORE rendering when the template shows them to a reader; an unknown value is sent as-is, never dropped. A template that omits a variable is valid (the default templates use all of them), and one that names an unlisted variable gets the same save-time unknown-variable warning as any other template.
 
 ### backup_complete / backup_failed
 | Variable | Description |
@@ -39533,8 +39720,9 @@ Every project MUST include these scheduled tasks:
 | `session_cleanup` | Every 15 minutes | Remove expired sessions | No |
 | `privacy_request_worker` | Every minute | Claim and process queued export/deletion jobs; one global lease across the cluster, retry transient failures with bounded exponential backoff up to 24 hours | No |
 | `privacy_request_cleanup` | Daily at 03:45 | Expire ready export files after seven days and remove terminal request metadata after 30 days | No |
-| `public_ip_refresh` | On startup and every 12 hours (`@every 12h`) | Refresh interface-derived public IPv4/IPv6 addresses used for URL display when no higher-priority host source resolves | Yes |
+| `public_ip_refresh` | On startup and every 12 hours (`@every 12h`) | Refresh the server's public addresses used for URL display when no higher-priority host source resolves: IPv4 by external lookup (containers and NAT hide the real address), IPv6 from the local interfaces' global unicast address (one source per family) | Yes |
 | `ip_block_cleanup` | Every minute | Lift IP blocks whose duration has expired ("IP Block Management") | No |
+| `database_check` | Every minute (`@every 1m`; `server.scheduler.tasks.database_check.schedule`) | Database connection probe, the same as `checks.database` in `/server/healthz`; drives the `database_error` notification ("Database Connection Problem") and, with a remote database, the switch to the local mirror (PART 8 → "Local SQLite Mirror") | No |
 | `token_cleanup` | Every 15 minutes | Remove expired tokens, and used or expired simple-captcha challenges | No |
 | `log_rotation` | Daily at 00:00 | Rotate and compress old logs | No |
 | `backup_daily` | Daily at 02:00 | Full backup + daily incremental (2 files per run and 3 on disk; the first run has no previous full, so it creates only the full backup, "Incremental Backup Contract") | Yes |
@@ -39730,7 +39918,7 @@ In cluster mode, tasks are distributed to prevent duplicate execution:
 
 **Global Tasks (run once per cluster):**
 - `ssl_renewal`
-- `saml_cert_rotation` (the SP certificates live in the shared database, so one pass per cluster)
+- `saml_cert_rotation` (the SP certificates are shared settings in `srv_config` and the keys are shared secrets in `srv_secrets`, so one pass per cluster)
 - `geoip_update`
 - `blocklist_update`
 - `ip_block_cleanup`
@@ -39752,6 +39940,7 @@ In cluster mode, tasks are distributed to prevent duplicate execution:
 - `log_rotation`
 - `tor_health`
 - `i2p_health`
+- `database_check` (each node probes its own connection to the database)
 
 ### Task Locking (Cluster Mode)
 
@@ -41597,7 +41786,7 @@ groups:
 | External TLS files | ✓ Always, when referenced | The files named by `server.ssl.cert` and `server.ssl.key` that lie OUTSIDE `{config_dir}/ssl/` (a manually supplied certificate), even without `--include-ssl`: only those two files, stored under `ssl-external/` in the archive. On restore they are written into `{config_dir}/ssl/` (the key with mode `0600`) and `server.ssl.cert` and `server.ssl.key` are rewritten to those paths, so the restored config never points at a file the archive lacks |
 | `{data_dir}/` | Optional | Data files (flag: `--include-data`) |
 
-**Remote database (PostgreSQL, MySQL, MariaDB, libSQL/Turso):** the remote database itself is never part of a backup (its `app_secrets` rows are the one exception, exported as `app_secrets.json`), and that is neither an error nor a warning (a remote database is backed up by its own provider; the backup writes one `info` line naming the driver). On restore with a remote driver configured, the archive's `app_secrets.json` is applied only when the remote has no `app_secrets` rows (a new setup generates them exactly as at first start); an archive taken with the SQLite driver seeds an empty remote database from its restored local `server.db` and `users.db`, exactly as a new setup initializes it; a remote database that already holds application data (any row in a table other than `app_secrets`) is left untouched, which includes never seeding it from the archive's local databases. The two conditions are independent and never override one another: `app_secrets.json` is applied exactly when the remote has no `app_secrets` rows, whether or not it holds application data, and the seeding or untouched rule looks only at the application tables.
+**Remote database (PostgreSQL, MySQL, MariaDB, MSSQL, libSQL/Turso: every remote driver of the standard database; MongoDB is project-specific data only, never the standard database, so it is outside standard backup, restore and database selection):** the remote database itself is never part of a backup (its `app_secrets` rows are the one exception, exported as `app_secrets.json`), and that is neither an error nor a warning (a remote database is backed up by its own provider; the backup writes one `info` line naming the driver and records it as the manifest field `source_driver`). On restore with a remote driver configured, the archive's `app_secrets.json` is applied only when the remote has no `app_secrets` rows (a new setup generates them exactly as at first start); an archive taken with the SQLite driver (manifest `source_driver` is `sqlite`; an older archive without the field counts as SQLite exactly when its `contents` list both `server.db` and `users.db`) seeds an empty remote database from its restored local `server.db` and `users.db`, exactly as a new setup initializes it; a remote database that already holds application data (any row in a table other than `app_secrets`) is left untouched, which includes never seeding it from the archive's local databases. The two conditions are independent and never override one another: `app_secrets.json` is applied exactly when the remote has no `app_secrets` rows, whether or not it holds application data, and the seeding or untouched rule looks only at the application tables.
 
 ### Admin Credentials in Backup
 
@@ -41635,6 +41824,7 @@ groups:
     "template/",
     "ssl/"
   ],
+  "source_driver": "sqlite",
   "encrypted": true,
   "encryption_method": "AES-256-GCM",
   "type": "full",
@@ -42022,18 +42212,26 @@ nothing in the backup dir matching the app's naming is ever exempt from pruning.
 ```
 1. Collect all backup files in the cached backup dir matching the app's
    naming patterns above; sort by date (oldest first)
-2. Classify every backup into exactly ONE category, the first that applies: "yearly" (January 1st),
-   "monthly" (1st of a month), "weekly" (Sunday), otherwise "daily" (daily full + manual/timestamped).
-   The categories are exclusive: a January 1st backup fills only a yearly slot
+2. Classify each full/manual backup into exactly ONE enabled retention category, in priority order: "yearly" (January 1st, only when `keep_yearly > 0`),
+   "monthly" (1st of a month, only when `keep_monthly > 0`), "weekly" (Sunday, only when `keep_weekly > 0`), otherwise "daily" (including dates whose special retention is disabled:
+   with `keep_weekly: 0` a Sunday full is a daily backup, so the newest full is never left in no kept category).
+   The categories are exclusive: a January 1st backup fills only an enabled yearly slot
 3. Keep the newest keep_yearly yearly, keep_monthly monthly and keep_weekly weekly backups
 4. Keep the newest max_backups daily backups (oldest deleted first)
-5. Every backup not kept by steps 3 and 4 is unmarked (nothing is counted twice)
-6. Delete unmarked backups, oldest first
-7. Daily incremental ({project_name}-daily.tar.gz[.enc]) is always replaced
-   (only 1 exists); hourly incremental likewise
-8. If max_total_size > 0: after all count-based pruning, if total size of
-   all backup files still exceeds the cap, delete oldest files first until
-   total is under the cap (the size cap overrides all count limits, with ONE exception: a full that is the `base_backup` of the retained incremental is never deleted by the cap. If the cap is still exceeded after every other file is pruned, the run logs a WARN `backup.cap_exceeded_protected_base` and keeps the pair; the next run replaces the incremental, which frees the base and lets the cap apply)
+5. Every full/manual backup not kept by steps 3 and 4 is unmarked (nothing is counted twice)
+6. Delete unmarked full/manual backups unless either rolling incremental names
+   that full as its `base_backup`; daily/hourly incrementals never occupy count
+   slots and are never deleted by retention
+7. Daily and hourly incrementals each occupy one fixed-name rolling slot and
+   are replaced by their own task
+8. If max_total_size > 0, count every backup file's bytes, including both
+   rolling incrementals and their bases. After count-based pruning, while
+   over the target, delete the oldest unprotected full/manual archive first.
+   Never delete either rolling incremental or a full named by either
+   incremental's `base_backup`. If the protected restore sets alone exceed
+   the target, keep them and log WARN `backup.cap_exceeded_protected_restore_set`.
+   Once a rolling incremental is replaced and no longer names its former base,
+   that full is eligible for normal retention and size pruning.
 
 Note: the categories never overlap (e.g., Jan 1st 2025 on a Sunday is a yearly
 backup only: highest priority wins, and it consumes no monthly, weekly or daily slot)
@@ -42084,7 +42282,7 @@ backup only: highest priority wins, and it consumes no monthly, weekly or daily 
 | **Order in the 02:00 run** | Daily incremental FIRST (previous full -> `T0`), then the new full at `T0`. An incremental taken after the new full would cover an empty interval, which is the bug this order prevents |
 | **Base** | The most recent full on disk before this run. Hourly incremental: the newest full (including today's). The daily and the hourly incremental coexist on disk (one of each, each replaced by its own task) and may name different fulls: the exemption from pruning applies to both bases |
 | **Cumulative** | An incremental holds EVERY change since its base's `snapshot_at`, not since the previous incremental; each new run replaces the old one |
-| **Manifest fields** | `manifest.json` of every archive: `type` (`full`/`incremental`), `snapshot_at` (UTC ISO 8601), `sha256`; incrementals add `base_backup` (file name), `base_sha256`, `deleted` (list of paths removed since the base) |
+| **Manifest fields** | `manifest.json` of every archive: `type` (`full`/`incremental`), `snapshot_at` (UTC ISO 8601), `source_driver` (the database driver the server ran with when the archive was made: `sqlite`, `postgres`, `mysql`, `mariadb`, `libsql` or `mssql`; in an encrypted archive it is inside the ciphertext and covered by the AES-GCM tag, in a plain one it is only as trustworthy as the file, so restore uses it ONLY to decide seeding, never to skip a check), `sha256`; incrementals add `base_backup` (file name), `base_sha256`, `deleted` (list of paths removed since the base) |
 | **Changed-file detection** | Compare each file's size + mtime + SHA-256 against the base manifest's file list (the full's manifest lists `path`, `size`, `mtime` (Unix seconds) and `sha256` for every file). Changed or new files go in the archive, removed ones in `deleted` |
 | **Database** | A SQLite database that changed is stored whole in the incremental (no page-level delta) |
 | **Archive format** | Same `tar.gz[.enc]` and encryption as a full; contains only changed/new files plus `manifest.json` |
@@ -42220,7 +42418,7 @@ POST /api/{api_version}/server/{admin_path}/backup/restore
 | **Restore to same server** | Overwrites current config and database |
 | **Restore to new server** | Primary admin must re-authenticate |
 | **Version mismatch** | Warning shown, schema updates applied if needed |
-| **Restore while serving (WebUI and API)** | The server verifies the archive, enters `maintenance` (requests get `503`, health reports it), stops its scheduler and writers, runs the same restore flow as `--maintenance restore`, then restarts itself in place (the update-restart mechanism); the request that started it answers `202`. It needs the same admin authority as any admin mutation plus a typed confirmation. `--maintenance restore` is the offline form: it runs with the server stopped |
+| **Restore while serving (WebUI and API)** | The server verifies the archive, enters `maintenance` (requests get `503`, health reports it), stops its scheduler and writers, runs the same restore flow as `--maintenance restore`, then restarts itself in place (the update-restart mechanism); the request that started it answers `202` (the API with the standard envelope; the WebUI form with a rendered "Restoring" page that reloads itself with `<meta http-equiv="refresh">` until the restarted server answers, so it needs no JavaScript and the generic `303` rule of the admin web actions does not apply to it). It needs the same admin authority as any admin mutation plus a typed confirmation. `--maintenance restore` is the offline form: it runs with the server stopped |
 
 ### Primary Admin Re-Setup on Restore
 
@@ -43188,6 +43386,22 @@ mode <mode>                           - Set application mode
                                         development   - Verbose logging (does NOT enable debug endpoints)
 setup                                 - Run interactive setup wizard
                                         Creates primary Server Admin, configures server
+
+setup-token                           - Rotate the pending first-run token
+                                        Root + interactive terminal; refused after setup completes; prints the new token once
+
+pgp export private | import | delete  - Security keypair operations
+                                        server.token OR root, typed action phrase and reason; every use is audited
+
+security export TRACKING_ID --output FILE
+                                      - Write the encrypted security report of one tracking ID to a file for the maintainer
+
+secret rotate {name}                  - Rotate a generated secret (installation_secret, encryption_key, a metrics token ...)
+                                        server.token OR root; the two root secrets need a typed confirmation
+
+token                                 - Show the masked server.token (adm_ plus its last 4 characters)
+
+scheduler history {task}              - Show the run history of one scheduled task
 
 Examples:
   {project_name} --maintenance backup
@@ -44399,9 +44613,9 @@ fn run_service() -> anyhow::Result<()> {
 
 | Target | Purpose | Output Location | When to Use |
 |--------|---------|-----------------|-------------|
-| `build` | Debug binaries, all 7 platforms (symbols kept, no optimization) | `$PROJECT_TMP_DIR/rust/bin/` | Active coding, debugging, cross-platform verification |
+| `build` | Debug binaries, all 6 platforms (symbols kept, no optimization) | `$PROJECT_TMP_DIR/rust/bin/` | Active coding, debugging, cross-platform verification |
 | `test` | Lints, vulnerability scan, unit tests with coverage, then the binary checks (start, `--help`, `--version`, CLI) | Coverage report | Before every commit |
-| `release` | Production binaries, all 7 platforms (stripped, optimized), source archive and checksums; never tags or publishes | `$PROJECT_TMP_DIR/rust/release/` | Checking the production artifacts locally |
+| `release` | Production binaries, all 6 platforms (stripped, optimized), source archive and checksums; never tags or publishes | `$PROJECT_TMP_DIR/rust/release/` | Checking the production artifacts locally |
 | `docker` | Build the host-platform container image locally (no push: CI/CD publishes) | `$REGISTRY` tags | Container deployment |
 | `clean` | Remove `$PROJECT_TMP_DIR/rust/bin/` and `$PROJECT_TMP_DIR/rust/release/` | none | Fresh start |
 | `help` | List the targets (the default goal) | Terminal | Finding the right target |
@@ -44552,7 +44766,6 @@ $PROJECT_TMP_DIR/rust/bin/
 ├── {project_name}-darwin-amd64
 ├── {project_name}-darwin-arm64
 ├── {project_name}-windows-amd64.exe
-├── {project_name}-windows-arm64.exe
 ├── {project_name}-freebsd-amd64
 ├── {project_name}-cli-linux-amd64      # CLI distributions
 ├── {project_name}-cli-linux-arm64
@@ -44576,7 +44789,7 @@ $PROJECT_TMP_DIR/rust/bin/
 |----|---------------|
 | Linux | amd64, arm64 |
 | macOS (Darwin) | amd64, arm64 |
-| Windows | amd64, arm64 |
+| Windows | amd64 |
 | FreeBSD | amd64 (arm64 excluded: Rust Tier 3) |
 
 ## Makefile Implementation
@@ -44636,8 +44849,8 @@ CARGO_CACHE   ?= $(PROJECT_TMP_DIR)/rust/cargo
 SCCACHE_CACHE ?= $(PROJECT_TMP_DIR)/rust/sccache
 CARGO_TARGET  ?= $(PROJECT_TMP_DIR)/rust/target
 
-# Build targets — space-separated so the shell for-loops iterate per platform (all 7)
-PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64 freebsd/amd64
+# Build targets — space-separated so the shell for-loops iterate per platform (all 6)
+PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 freebsd/amd64
 
 # Resource limits — overrideable; prevents any single container from starving concurrent agent builds
 # 8g, not 4g or 6g: a full test run is killed (exit 137) at 4g; 6g was the earlier default and left no headroom beside the Go projects' vulnerability scan, so the limit is the same 8g in every template
@@ -44705,7 +44918,6 @@ build: clean
 				darwin/amd64) TARGET="x86_64-apple-darwin" ;; \
 				darwin/arm64) TARGET="aarch64-apple-darwin" ;; \
 				windows/amd64) TARGET="x86_64-pc-windows-gnu" ;; \
-				windows/arm64) TARGET="aarch64-pc-windows-gnullvm" ;; \
 				freebsd/amd64) TARGET="x86_64-unknown-freebsd" ;; \
 				*) echo "Unknown platform: $$platform"; exit 1 ;; \
 			esac; \
@@ -44751,7 +44963,6 @@ release:
 				darwin/amd64) TARGET="x86_64-apple-darwin" ;; \
 				darwin/arm64) TARGET="aarch64-apple-darwin" ;; \
 				windows/amd64) TARGET="x86_64-pc-windows-gnu" ;; \
-				windows/arm64) TARGET="aarch64-pc-windows-gnullvm" ;; \
 				freebsd/amd64) TARGET="x86_64-unknown-freebsd" ;; \
 				*) echo "Unknown platform: $$platform"; exit 1 ;; \
 			esac; \
@@ -44931,7 +45142,7 @@ All Docker builds mount host directories to persist the Cargo download caches, s
 1. **Runs `clean` first** (removes previous build artifacts)
 2. Creates cache directories if needed
 3. Fetches crates (cached)
-4. Builds the DEBUG binaries under `$PROJECT_TMP_DIR/rust/bin/`: the local platform (`{project_name}`, plus `-cli` and `-agent` when they exist) and every platform (`{project_name}-{os}-{arch}`, 7 platforms)
+4. Builds the DEBUG binaries under `$PROJECT_TMP_DIR/rust/bin/`: the local platform (`{project_name}`, plus `-cli` and `-agent` when they exist) and every platform (`{project_name}-{os}-{arch}`, 6 platforms)
 5. Debug build: the `dev` cargo profile (debug info, no optimization), so a debugger or a backtrace shows real source lines; version info is still embedded via `build.rs` and env vars
 6. All builds via Docker (`casjaysdev/rust:latest`), in ONE container for the whole target (dependencies, the local binary and every platform in a single `sh -c` run, never a container per platform)
 7. Debug binaries are for development, debugging and the binary checks of `make test`; they are never published
@@ -44939,7 +45150,7 @@ All Docker builds mount host directories to persist the Cargo download caches, s
 ### `make release`
 
 1. Empties `$PROJECT_TMP_DIR/rust/release/` first and does not run `clean`
-2. Builds the PRODUCTION binaries for every platform into `$PROJECT_TMP_DIR/rust/release/{project_name}-{os}-{arch}` (7 platforms; the CLI and agent binaries too when they exist)
+2. Builds the PRODUCTION binaries for every platform into `$PROJECT_TMP_DIR/rust/release/{project_name}-{os}-{arch}` (6 platforms; the CLI and agent binaries too when they exist)
 3. Production build: the `release` cargo profile from `Cargo.toml` (optimized, stripped, LTO), release-only source path remapping, static musl binaries for Linux, version info embedded via `build.rs` and env vars
 4. Writes `$PROJECT_TMP_DIR/rust/release/version.txt` with the current version (unprefixed)
 5. Creates the source archive (excludes `.git`, `.github`, `.gitea`, `binaries/`, `releases/`) and generates `sha256.txt` / `sha512.txt` for every other staged release asset; neither manifest includes itself or the other manifest
@@ -44969,13 +45180,15 @@ All Docker builds mount host directories to persist the Cargo download caches, s
 9. Then runs `./tests/run_tests.sh` (the basic tier of Phase 2): it builds the host-platform debug binaries and checks that the server starts without errors and that `--help`, `--version` and the CLI work
 10. A green `make test` proves the code-quality gates CI runs (vet, static analysis, vulnerability and shell checks, tests, coverage) for the same commit. The CI-only jobs (license check, secret scan, workflow policy, image scan, browser E2E) are not part of `make test`: each has its own local command (PART 28 and the testing part), and the pre-commit gate tests the tree being committed (uncommitted changes outside the commit are stashed, or a clean checkout of the commit is used), never a working tree that CI cannot see
 
+**Test host and static linking.** The `casjaysdev/rust` image's host is `x86_64-unknown-linux-musl`, and a static-linked host cannot build proc-macro crates (`askama_derive`, `thiserror`, `serde_derive`, ...): Cargo stops with "cannot produce proc-macro for `...` as the target `x86_64-unknown-linux-musl` does not support these crate types". So `+crt-static` is NEVER set through `RUSTFLAGS`, `[build] rustflags` or a `[target.*]` entry that a command without `--target` reads; the unit-test commands (`cargo test`, `cargo clippy`, `cargo llvm-cov`) run with no static flag and no `--target`, which builds and runs the tests on the image's host (dynamic musl). The static flag belongs to the release and cross builds only, passed on a command that names `--target` (`--config "target.{triple}.rustflags=['-C','target-feature=+crt-static']"`), which keeps build scripts and proc-macros out of its reach, and the artifact is then checked static (`file`/`ldd`) as the build steps require. Verified in the image: a crate using `askama` tests green with no flag, fails with the error above under `RUSTFLAGS="-C target-feature=+crt-static"`, and builds and tests green with `--target x86_64-unknown-linux-musl` plus the `--config` form.
+
 **When to use (Local Development - NOT CI/CD):**
 
 | Command | Purpose | Output | When to Use |
 |---------|---------|--------|-------------|
-| `make build` | **Debug binaries** | `$PROJECT_TMP_DIR/rust/bin/` (all 7 platforms) | Active coding, debugging, cross-platform verification |
+| `make build` | **Debug binaries** | `$PROJECT_TMP_DIR/rust/bin/` (all 6 platforms) | Active coding, debugging, cross-platform verification |
 | `make test` | **Phase 1 + Phase 2 basic tier** | Coverage report | Before commits; after code changes |
-| `make release` | **Production binaries** | `$PROJECT_TMP_DIR/rust/release/` (all 7 platforms, source archive, checksums) | Checking the production artifacts locally |
+| `make release` | **Production binaries** | `$PROJECT_TMP_DIR/rust/release/` (all 6 platforms, source archive, checksums) | Checking the production artifacts locally |
 | `make docker` | **Container image** | Local image store | Container deployment |
 | `make clean` | **Housekeeping** | removes `$PROJECT_TMP_DIR/rust/bin/` and `$PROJECT_TMP_DIR/rust/release/` | Fresh start |
 | `make help` | **Target list** | Terminal | Finding the right target |
@@ -45100,7 +45313,6 @@ The **only** times binaries are copied are the CI/CD release process, the `make 
 | `{project_name}-darwin-amd64` | macOS AMD64 server binary |
 | `{project_name}-darwin-arm64` | macOS ARM64 (Apple Silicon) server binary |
 | `{project_name}-windows-amd64.exe` | Windows AMD64 server binary |
-| `{project_name}-windows-arm64.exe` | Windows ARM64 server binary |
 | `{project_name}-freebsd-amd64` | FreeBSD AMD64 server binary |
 
 ### CLI Binaries (If Project Has CLI)
@@ -45112,7 +45324,6 @@ The **only** times binaries are copied are the CI/CD release process, the `make 
 | `{project_name}-cli-darwin-amd64` | macOS AMD64 CLI binary |
 | `{project_name}-cli-darwin-arm64` | macOS ARM64 (Apple Silicon) CLI binary |
 | `{project_name}-cli-windows-amd64.exe` | Windows AMD64 CLI binary |
-| `{project_name}-cli-windows-arm64.exe` | Windows ARM64 CLI binary |
 | `{project_name}-cli-freebsd-amd64` | FreeBSD AMD64 CLI binary |
 
 ### Metadata Files (Always)
@@ -46894,7 +47105,7 @@ networks:
 
 | When in Container | Behavior |
 |-------------------|----------|
-| Show setup token | On first run - one-time setup token shown once on an interactive operator TTY via stdout and never logged or written to a file for `/server/{admin_path}` access |
+| Show setup token | On first run - one-time setup token shown once on an interactive operator TTY via stdout; the plaintext is never logged or written to a file (only its SHA-256 hash is stored) for `/server/{admin_path}` access |
 | Defaults | Use container-appropriate defaults |
 | Logging | Log to stdout/stderr (captured by container runtime) |
 | Tor | Application manages Tor process internally |
@@ -47214,10 +47425,6 @@ jobs:
             os: windows
             arch: amd64
             ext: .exe
-          - target: aarch64-pc-windows-gnullvm
-            os: windows
-            arch: arm64
-            ext: .exe
           - target: x86_64-unknown-freebsd
             os: freebsd
             arch: amd64
@@ -47472,10 +47679,6 @@ jobs:
             os: windows
             arch: amd64
             ext: .exe
-          - target: aarch64-pc-windows-gnullvm
-            os: windows
-            arch: arm64
-            ext: .exe
           - target: x86_64-unknown-freebsd
             os: freebsd
             arch: amd64
@@ -47698,10 +47901,6 @@ jobs:
           - target: x86_64-pc-windows-gnu
             os: windows
             arch: amd64
-            ext: .exe
-          - target: aarch64-pc-windows-gnullvm
-            os: windows
-            arch: arm64
             ext: .exe
           - target: x86_64-unknown-freebsd
             os: freebsd
@@ -48522,10 +48721,6 @@ jobs:
             os: windows
             arch: amd64
             ext: .exe
-          - target: aarch64-pc-windows-gnullvm
-            os: windows
-            arch: arm64
-            ext: .exe
           - target: x86_64-unknown-freebsd
             os: freebsd
             arch: amd64
@@ -48768,10 +48963,6 @@ jobs:
             os: windows
             arch: amd64
             ext: .exe
-          - target: aarch64-pc-windows-gnullvm
-            os: windows
-            arch: arm64
-            ext: .exe
           - target: x86_64-unknown-freebsd
             os: freebsd
             arch: amd64
@@ -48984,10 +49175,6 @@ jobs:
           - target: x86_64-pc-windows-gnu
             os: windows
             arch: amd64
-            ext: .exe
-          - target: aarch64-pc-windows-gnullvm
-            os: windows
-            arch: arm64
             ext: .exe
           - target: x86_64-unknown-freebsd
             os: freebsd
@@ -49850,21 +50037,6 @@ build:windows-amd64:
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
 
-build:windows-arm64:
-  <<: *rust-build
-  stage: build
-  script:
-    - cargo --config .cargo/release-paths.toml zigbuild --release --target aarch64-pc-windows-gnullvm
-    - cp target/aarch64-pc-windows-gnullvm/release/${PROJECT_NAME}.exe ${PROJECT_NAME}-windows-arm64.exe
-    - if [ -d "src/client" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target aarch64-pc-windows-gnullvm --bin ${PROJECT_NAME}-cli && cp target/aarch64-pc-windows-gnullvm/release/${PROJECT_NAME}-cli.exe ${PROJECT_NAME}-cli-windows-arm64.exe; fi
-    - if [ -d "src/agent" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target aarch64-pc-windows-gnullvm --bin ${PROJECT_NAME}-agent && cp target/aarch64-pc-windows-gnullvm/release/${PROJECT_NAME}-agent.exe ${PROJECT_NAME}-agent-windows-arm64.exe; fi
-  artifacts:
-    paths:
-      - ${PROJECT_NAME}-windows-arm64*.exe
-    expire_in: 1 week
-  rules:
-    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
-
 build:freebsd-amd64:
   <<: *rust-build
   stage: build
@@ -49911,7 +50083,6 @@ release:
     - build:darwin-amd64
     - build:darwin-arm64
     - build:windows-amd64
-    - build:windows-arm64
     - build:freebsd-amd64
     - test
   script:
@@ -49957,8 +50128,6 @@ release:
           url: "${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_TAG}/raw/${PROJECT_NAME}-darwin-arm64?job=build:darwin-arm64"
         - name: "${PROJECT_NAME}-windows-amd64.exe"
           url: "${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_TAG}/raw/${PROJECT_NAME}-windows-amd64.exe?job=build:windows-amd64"
-        - name: "${PROJECT_NAME}-windows-arm64.exe"
-          url: "${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_TAG}/raw/${PROJECT_NAME}-windows-arm64.exe?job=build:windows-arm64"
         - name: "${PROJECT_NAME}-freebsd-amd64"
           url: "${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_TAG}/raw/${PROJECT_NAME}-freebsd-amd64?job=build:freebsd-amd64"
         - name: "${PROJECT_NAME}-sbom.cdx.json"
@@ -49986,13 +50155,12 @@ build:beta:
     - export BUILD_EPOCH="$(date -u +%s)"
     - export BUILD_DATE="$(date -u -d @${BUILD_EPOCH} +"%Y-%m-%dT%H:%M:%SZ")"
   script:
-    # Build all 7 platforms
+    # Build all 6 platforms
     - cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-unknown-linux-musl && cp target/x86_64-unknown-linux-musl/release/${PROJECT_NAME} ${PROJECT_NAME}-linux-amd64
     - cargo --config .cargo/release-paths.toml zigbuild --release --target aarch64-unknown-linux-musl && cp target/aarch64-unknown-linux-musl/release/${PROJECT_NAME} ${PROJECT_NAME}-linux-arm64
     - cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-apple-darwin && cp target/x86_64-apple-darwin/release/${PROJECT_NAME} ${PROJECT_NAME}-darwin-amd64
     - cargo --config .cargo/release-paths.toml zigbuild --release --target aarch64-apple-darwin && cp target/aarch64-apple-darwin/release/${PROJECT_NAME} ${PROJECT_NAME}-darwin-arm64
     - cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-pc-windows-gnu && cp target/x86_64-pc-windows-gnu/release/${PROJECT_NAME}.exe ${PROJECT_NAME}-windows-amd64.exe
-    - cargo --config .cargo/release-paths.toml zigbuild --release --target aarch64-pc-windows-gnullvm && cp target/aarch64-pc-windows-gnullvm/release/${PROJECT_NAME}.exe ${PROJECT_NAME}-windows-arm64.exe
     - cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-unknown-freebsd && cp target/x86_64-unknown-freebsd/release/${PROJECT_NAME} ${PROJECT_NAME}-freebsd-amd64
     # Build CLI if exists
     - if [ -d "src/client" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-unknown-linux-musl --bin ${PROJECT_NAME}-cli && cp target/x86_64-unknown-linux-musl/release/${PROJECT_NAME}-cli ${PROJECT_NAME}-cli-linux-amd64; fi
@@ -50000,7 +50168,6 @@ build:beta:
     - if [ -d "src/client" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-apple-darwin --bin ${PROJECT_NAME}-cli && cp target/x86_64-apple-darwin/release/${PROJECT_NAME}-cli ${PROJECT_NAME}-cli-darwin-amd64; fi
     - if [ -d "src/client" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target aarch64-apple-darwin --bin ${PROJECT_NAME}-cli && cp target/aarch64-apple-darwin/release/${PROJECT_NAME}-cli ${PROJECT_NAME}-cli-darwin-arm64; fi
     - if [ -d "src/client" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-pc-windows-gnu --bin ${PROJECT_NAME}-cli && cp target/x86_64-pc-windows-gnu/release/${PROJECT_NAME}-cli.exe ${PROJECT_NAME}-cli-windows-amd64.exe; fi
-    - if [ -d "src/client" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target aarch64-pc-windows-gnullvm --bin ${PROJECT_NAME}-cli && cp target/aarch64-pc-windows-gnullvm/release/${PROJECT_NAME}-cli.exe ${PROJECT_NAME}-cli-windows-arm64.exe; fi
     - if [ -d "src/client" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-unknown-freebsd --bin ${PROJECT_NAME}-cli && cp target/x86_64-unknown-freebsd/release/${PROJECT_NAME}-cli ${PROJECT_NAME}-cli-freebsd-amd64; fi
     # Build Agent if exists
     - if [ -d "src/agent" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-unknown-linux-musl --bin ${PROJECT_NAME}-agent && cp target/x86_64-unknown-linux-musl/release/${PROJECT_NAME}-agent ${PROJECT_NAME}-agent-linux-amd64; fi
@@ -50008,7 +50175,6 @@ build:beta:
     - if [ -d "src/agent" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-apple-darwin --bin ${PROJECT_NAME}-agent && cp target/x86_64-apple-darwin/release/${PROJECT_NAME}-agent ${PROJECT_NAME}-agent-darwin-amd64; fi
     - if [ -d "src/agent" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target aarch64-apple-darwin --bin ${PROJECT_NAME}-agent && cp target/aarch64-apple-darwin/release/${PROJECT_NAME}-agent ${PROJECT_NAME}-agent-darwin-arm64; fi
     - if [ -d "src/agent" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-pc-windows-gnu --bin ${PROJECT_NAME}-agent && cp target/x86_64-pc-windows-gnu/release/${PROJECT_NAME}-agent.exe ${PROJECT_NAME}-agent-windows-amd64.exe; fi
-    - if [ -d "src/agent" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target aarch64-pc-windows-gnullvm --bin ${PROJECT_NAME}-agent && cp target/aarch64-pc-windows-gnullvm/release/${PROJECT_NAME}-agent.exe ${PROJECT_NAME}-agent-windows-arm64.exe; fi
     - if [ -d "src/agent" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-unknown-freebsd --bin ${PROJECT_NAME}-agent && cp target/x86_64-unknown-freebsd/release/${PROJECT_NAME}-agent ${PROJECT_NAME}-agent-freebsd-amd64; fi
     # SBOM ships in every channel (cargo-cyclonedx is pre-installed in casjaysdev/rust:latest)
     - cargo cyclonedx --format json --override-filename ${PROJECT_NAME}-sbom
@@ -50064,8 +50230,6 @@ release:beta:
           url: "${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_TAG}/raw/${PROJECT_NAME}-darwin-arm64?job=build:beta"
         - name: "${PROJECT_NAME}-windows-amd64.exe"
           url: "${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_TAG}/raw/${PROJECT_NAME}-windows-amd64.exe?job=build:beta"
-        - name: "${PROJECT_NAME}-windows-arm64.exe"
-          url: "${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_TAG}/raw/${PROJECT_NAME}-windows-arm64.exe?job=build:beta"
         - name: "${PROJECT_NAME}-freebsd-amd64"
           url: "${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_TAG}/raw/${PROJECT_NAME}-freebsd-amd64?job=build:beta"
         - name: "${PROJECT_NAME}-sbom.cdx.json"
@@ -50080,7 +50244,7 @@ release:beta:
     - if: $CI_COMMIT_TAG =~ /^\d{14}-beta$/
 
 # =============================================================================
-# DEVEL BUILDS (daily schedule + eligible code-changing main push) - All 7 platforms
+# DEVEL BUILDS (daily schedule + eligible code-changing main push) - All 6 platforms
 # =============================================================================
 
 build:devel:
@@ -50095,13 +50259,12 @@ build:devel:
     - export BUILD_EPOCH="$(date -u +%s)"
     - export BUILD_DATE="$(date -u -d @${BUILD_EPOCH} +"%Y-%m-%dT%H:%M:%SZ")"
   script:
-    # Build all 7 platforms
+    # Build all 6 platforms
     - cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-unknown-linux-musl && cp target/x86_64-unknown-linux-musl/release/${PROJECT_NAME} ${PROJECT_NAME}-linux-amd64
     - cargo --config .cargo/release-paths.toml zigbuild --release --target aarch64-unknown-linux-musl && cp target/aarch64-unknown-linux-musl/release/${PROJECT_NAME} ${PROJECT_NAME}-linux-arm64
     - cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-apple-darwin && cp target/x86_64-apple-darwin/release/${PROJECT_NAME} ${PROJECT_NAME}-darwin-amd64
     - cargo --config .cargo/release-paths.toml zigbuild --release --target aarch64-apple-darwin && cp target/aarch64-apple-darwin/release/${PROJECT_NAME} ${PROJECT_NAME}-darwin-arm64
     - cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-pc-windows-gnu && cp target/x86_64-pc-windows-gnu/release/${PROJECT_NAME}.exe ${PROJECT_NAME}-windows-amd64.exe
-    - cargo --config .cargo/release-paths.toml zigbuild --release --target aarch64-pc-windows-gnullvm && cp target/aarch64-pc-windows-gnullvm/release/${PROJECT_NAME}.exe ${PROJECT_NAME}-windows-arm64.exe
     - cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-unknown-freebsd && cp target/x86_64-unknown-freebsd/release/${PROJECT_NAME} ${PROJECT_NAME}-freebsd-amd64
     # Build CLI if exists
     - if [ -d "src/client" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-unknown-linux-musl --bin ${PROJECT_NAME}-cli && cp target/x86_64-unknown-linux-musl/release/${PROJECT_NAME}-cli ${PROJECT_NAME}-cli-linux-amd64; fi
@@ -50109,7 +50272,6 @@ build:devel:
     - if [ -d "src/client" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-apple-darwin --bin ${PROJECT_NAME}-cli && cp target/x86_64-apple-darwin/release/${PROJECT_NAME}-cli ${PROJECT_NAME}-cli-darwin-amd64; fi
     - if [ -d "src/client" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target aarch64-apple-darwin --bin ${PROJECT_NAME}-cli && cp target/aarch64-apple-darwin/release/${PROJECT_NAME}-cli ${PROJECT_NAME}-cli-darwin-arm64; fi
     - if [ -d "src/client" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-pc-windows-gnu --bin ${PROJECT_NAME}-cli && cp target/x86_64-pc-windows-gnu/release/${PROJECT_NAME}-cli.exe ${PROJECT_NAME}-cli-windows-amd64.exe; fi
-    - if [ -d "src/client" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target aarch64-pc-windows-gnullvm --bin ${PROJECT_NAME}-cli && cp target/aarch64-pc-windows-gnullvm/release/${PROJECT_NAME}-cli.exe ${PROJECT_NAME}-cli-windows-arm64.exe; fi
     - if [ -d "src/client" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-unknown-freebsd --bin ${PROJECT_NAME}-cli && cp target/x86_64-unknown-freebsd/release/${PROJECT_NAME}-cli ${PROJECT_NAME}-cli-freebsd-amd64; fi
     # Build Agent if exists
     - if [ -d "src/agent" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-unknown-linux-musl --bin ${PROJECT_NAME}-agent && cp target/x86_64-unknown-linux-musl/release/${PROJECT_NAME}-agent ${PROJECT_NAME}-agent-linux-amd64; fi
@@ -50117,7 +50279,6 @@ build:devel:
     - if [ -d "src/agent" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-apple-darwin --bin ${PROJECT_NAME}-agent && cp target/x86_64-apple-darwin/release/${PROJECT_NAME}-agent ${PROJECT_NAME}-agent-darwin-amd64; fi
     - if [ -d "src/agent" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target aarch64-apple-darwin --bin ${PROJECT_NAME}-agent && cp target/aarch64-apple-darwin/release/${PROJECT_NAME}-agent ${PROJECT_NAME}-agent-darwin-arm64; fi
     - if [ -d "src/agent" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-pc-windows-gnu --bin ${PROJECT_NAME}-agent && cp target/x86_64-pc-windows-gnu/release/${PROJECT_NAME}-agent.exe ${PROJECT_NAME}-agent-windows-amd64.exe; fi
-    - if [ -d "src/agent" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target aarch64-pc-windows-gnullvm --bin ${PROJECT_NAME}-agent && cp target/aarch64-pc-windows-gnullvm/release/${PROJECT_NAME}-agent.exe ${PROJECT_NAME}-agent-windows-arm64.exe; fi
     - if [ -d "src/agent" ]; then cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-unknown-freebsd --bin ${PROJECT_NAME}-agent && cp target/x86_64-unknown-freebsd/release/${PROJECT_NAME}-agent ${PROJECT_NAME}-agent-freebsd-amd64; fi
     # SBOM ships in every channel (cargo-cyclonedx is pre-installed in casjaysdev/rust:latest)
     - cargo cyclonedx --format json --override-filename ${PROJECT_NAME}-sbom
@@ -50182,8 +50343,6 @@ release:devel:
           url: "${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_SHA}/raw/${PROJECT_NAME}-darwin-arm64?job=build:devel"
         - name: "${PROJECT_NAME}-windows-amd64.exe"
           url: "${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_SHA}/raw/${PROJECT_NAME}-windows-amd64.exe?job=build:devel"
-        - name: "${PROJECT_NAME}-windows-arm64.exe"
-          url: "${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_SHA}/raw/${PROJECT_NAME}-windows-arm64.exe?job=build:devel"
         - name: "${PROJECT_NAME}-freebsd-amd64"
           url: "${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_SHA}/raw/${PROJECT_NAME}-freebsd-amd64?job=build:devel"
         - name: "${PROJECT_NAME}-sbom.cdx.json"
@@ -50478,7 +50637,7 @@ Jenkins provides equivalent functionality to GitHub Actions, Gitea Actions, and 
 | Setting | Value |
 |---------|-------|
 | Agents | `arm64`, `amd64` (both required) |
-| Build | All 7 platforms in parallel |
+| Build | All 6 platforms in parallel |
 | Triggers | Tag push (release and `*-beta`), main, scheduled daily |
 
 ## Triggers (Matching GitHub Actions)
@@ -50701,27 +50860,6 @@ pipeline {
                         '''
                     }
                 }
-                stage('Windows ARM64') {
-                    agent { label 'amd64' }
-                    steps {
-                        sh '''
-                            docker run --rm \
-                                --name "${PROJECT_NAME}-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)" \
-                                -v ${WORKSPACE}:/app \
-                                -v ${CARGO_CACHE}/registry:/usr/local/share/cargo/registry \
-                                -v ${CARGO_CACHE}/git:/usr/local/share/cargo/git \
-                                -v ${SCCACHE_CACHE}:/root/.cache/sccache \
-                                -v ${CARGO_TARGET}:/app/target \
-                                -w /app \
-                                -e VERSION="${VERSION}" \
-                                -e COMMIT_ID="${COMMIT_ID}" \
-                                -e BUILD_EPOCH="${BUILD_EPOCH}" \
-                                casjaysdev/rust:latest \
-                                cargo --config .cargo/release-paths.toml zigbuild --release --target aarch64-pc-windows-gnullvm
-                            cp target/aarch64-pc-windows-gnullvm/release/${PROJECT_NAME}.exe ${BINDIR}/${PROJECT_NAME}-windows-arm64.exe
-                        '''
-                    }
-                }
                 // FreeBSD
                 stage('FreeBSD AMD64') {
                     agent { label 'amd64' }
@@ -50855,27 +50993,6 @@ pipeline {
                                 casjaysdev/rust:latest \
                                 cargo --config .cargo/release-paths.toml zigbuild --release --target x86_64-pc-windows-gnu --bin ${PROJECT_NAME}-cli
                             cp target/x86_64-pc-windows-gnu/release/${PROJECT_NAME}-cli.exe ${BINDIR}/${PROJECT_NAME}-cli-windows-amd64.exe
-                        '''
-                    }
-                }
-                stage('CLI Windows ARM64') {
-                    agent { label 'amd64' }
-                    steps {
-                        sh '''
-                            docker run --rm \
-                                --name "${PROJECT_NAME}-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)" \
-                                -v ${WORKSPACE}:/app \
-                                -v ${CARGO_CACHE}/registry:/usr/local/share/cargo/registry \
-                                -v ${CARGO_CACHE}/git:/usr/local/share/cargo/git \
-                                -v ${SCCACHE_CACHE}:/root/.cache/sccache \
-                                -v ${CARGO_TARGET}:/app/target \
-                                -w /app \
-                                -e VERSION="${VERSION}" \
-                                -e COMMIT_ID="${COMMIT_ID}" \
-                                -e BUILD_EPOCH="${BUILD_EPOCH}" \
-                                casjaysdev/rust:latest \
-                                cargo --config .cargo/release-paths.toml zigbuild --release --target aarch64-pc-windows-gnullvm --bin ${PROJECT_NAME}-cli
-                            cp target/aarch64-pc-windows-gnullvm/release/${PROJECT_NAME}-cli.exe ${BINDIR}/${PROJECT_NAME}-cli-windows-arm64.exe
                         '''
                     }
                 }
@@ -51014,27 +51131,6 @@ pipeline {
                         '''
                     }
                 }
-                stage('Agent Windows ARM64') {
-                    agent { label 'amd64' }
-                    steps {
-                        sh '''
-                            docker run --rm \
-                                --name "${PROJECT_NAME}-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)" \
-                                -v ${WORKSPACE}:/app \
-                                -v ${CARGO_CACHE}/registry:/usr/local/share/cargo/registry \
-                                -v ${CARGO_CACHE}/git:/usr/local/share/cargo/git \
-                                -v ${SCCACHE_CACHE}:/root/.cache/sccache \
-                                -v ${CARGO_TARGET}:/app/target \
-                                -w /app \
-                                -e VERSION="${VERSION}" \
-                                -e COMMIT_ID="${COMMIT_ID}" \
-                                -e BUILD_EPOCH="${BUILD_EPOCH}" \
-                                casjaysdev/rust:latest \
-                                cargo --config .cargo/release-paths.toml zigbuild --release --target aarch64-pc-windows-gnullvm --bin ${PROJECT_NAME}-agent
-                            cp target/aarch64-pc-windows-gnullvm/release/${PROJECT_NAME}-agent.exe ${BINDIR}/${PROJECT_NAME}-agent-windows-arm64.exe
-                        '''
-                    }
-                }
                 stage('Agent FreeBSD AMD64') {
                     agent { label 'amd64' }
                     steps {
@@ -51065,7 +51161,7 @@ pipeline {
             agent { label 'amd64' }
             steps {
                 sh '''
-                    for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+                    for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
                         os=${t%/*}; arch=${t#*/}; ext=""; [ "$os" = windows ] && ext=".exe"
                         docker run --rm -v ${WORKSPACE}:/app -v ${GO_CACHE}:/usr/local/share/go/pkg/mod -v ${GO_BUILD}:/usr/local/share/go/cache -w /app -e CGO_ENABLED=0 -e GOOS=$os -e GOARCH=$arch casjaysdev/go:latest \
                             go build -buildvcs=false -trimpath -tags gui -ldflags "${LDFLAGS}" -o ${BINDIR}/${PROJECT_NAME}-cli-gui-${os}-${arch}${ext} ./src/client
@@ -51586,7 +51682,7 @@ Before proceeding, confirm you understand:
 - [ ] Docker uses tini as init, Alpine base
 - [ ] Makefile has exactly six targets: build, test, release, docker, clean, help
 - [ ] Binary naming: NEVER include -musl suffix
-- [ ] All 7 platform builds required (linux/darwin/windows × amd64/arm64, freebsd × amd64)
+- [ ] All 6 platform builds required (linux/darwin × amd64/arm64, windows × amd64, freebsd × amd64)
 - [ ] CLI builds (if src/client/ exists): 8 additional binaries with `-cli` suffix
 
 **CI/CD Equivalence:**
@@ -51865,7 +51961,7 @@ Use mode `0700` for the project root and run directories when they may hold cred
 | **Project-scoped concurrency** | At most ONE toolchain container (a `make` target, a `tests/*.sh` script or an ad-hoc run) for this project at any moment; coordinate only within this repository. Independent repositories may run concurrently and must not wait on a host-wide make/container lock. Sub-agents and forks never start containers: the main session runs the gate |
 | **Bounded** | Every routine container run has a time ceiling: the Makefile prefix wraps `docker run` in `timeout -k 30 $(DOCKER_TIMEOUT)` (default `3600`), and a script or an ad-hoc run does the same. Routine `make test` never includes performance, stress or soak runs. The 24-hour soak and 500,000-connection acceptance checks are explicit, manually started performance runs with their own documented resource and time limits; never pass their opt-in settings through the routine test target or its container. A timed-out run is diagnosed, never retried with the same value. The signal is forwarded to the container's PID 1, and anything that survives is removed by exact name (Docker Container Rules) |
 | **Teardown even on failure** | A script that starts a container, sidecar, network or volume removes it in a `trap cleanup EXIT INT TERM` handler registered BEFORE the first one starts (see "Test Scripts (tests/ directory)") - a failed or interrupted run leaves nothing behind |
-| **Browser sidecar** | The E2E `chromedp/headless-shell` sidecar lives only while `tests/e2e.sh` runs; it is never left running afterward |
+| **Browser sidecar** | The E2E WebDriver sidecar (`selenium/standalone-chromium`, or Chromium with `chromedriver` in the test image) lives only while `tests/e2e.sh` runs; it is never left running afterward |
 | **One shared buildx builder** | `multiarch-builder` serves every project; never a builder per project (each is a long-lived buildkit container) |
 | **Caches are mounts, not containers** | Compile and download caches are host directories mounted into each run; a long-lived container is never kept just to hold a warm cache |
 | **End-of-task check** | Before reporting done, `docker ps -a --filter "name=^{project_name}-"` lists nothing; anything listed is removed by exact name (Docker Container Rules) |
@@ -53898,7 +53994,7 @@ The table is illustrative — the rule is universal: enumerate IDEA.md's feature
 | `make test` | Gates, unit and route tests, then the basic binary checks (`tests/run_tests.sh`) — the commit gate; NEVER runs E2E | Before every commit |
 | `./tests/e2e.sh` | Full E2E suite (all three tiers) | On demand: beta testing, pre-release, after major frontend work |
 
-`./tests/e2e.sh` follows the same manual, developer-initiated pattern as `./tests/incus.sh` and is Docker-wrapped: the E2E container needs Chromium + `chromedriver` (installed in the test image, or a headless-shell-style sidecar with chromedriver). In CI, E2E is at most a manually triggered job (`workflow_dispatch`) that uploads failure artifacts — it is never a required check and never blocks commits, merges, or releases. The sidecar starts under the `{project_name}-` name prefix, and `tests/e2e.sh` removes it in its `trap cleanup EXIT INT TERM` handler even when the run fails: a sidecar never outlives the script.
+`./tests/e2e.sh` follows the same manual, developer-initiated pattern as `./tests/incus.sh` and is Docker-wrapped: the E2E container needs Chromium + `chromedriver` (installed in the test image, or the `selenium/standalone-chromium` sidecar). In CI, E2E is at most a manually triggered job (`workflow_dispatch`) that uploads failure artifacts — it is never a required check and never blocks commits, merges, or releases. The sidecar starts under the `{project_name}-` name prefix, and `tests/e2e.sh` removes it in its `trap cleanup EXIT INT TERM` handler even when the run fails: a sidecar never outlives the script.
 
 ### AI Exploratory Pass (Discovery Only — NEVER the Gate)
 
@@ -54268,7 +54364,7 @@ Documentation uses MkDocs Material theme with dark/light/auto switching.
 | `translating.md` | ✓ | Translation guide for translators (format, glossary, review, credits) |
 | `stylesheets/dark.css` | Optional | Dark theme customization |
 | `stylesheets/light.css` | Optional | Light theme customization |
-| `requirements.txt` | ✓ | Python dependencies for MkDocs |
+| `requirements.txt` | ✓ | Python dependencies for MkDocs: the file is `docs/requirements.txt`, inside `docs/` and never at the repository root (the Read the Docs `requirements:` path below names it) |
 
 ## mkdocs.yml Template
 
@@ -57834,13 +57930,13 @@ fn save_onion_key(path: &Path, key_bytes: &[u8]) -> Result<(), AppError> {
 /// then well-known system locations. Never assumes a bare `tor` on PATH
 /// unless nothing more specific is configured or found.
 fn resolve_tor_binary(cfg: &TorConfig) -> Result<PathBuf, AppError> {
-    if let Some(configured) = &cfg.binary_path {
-        let path = PathBuf::from(configured);
+    if !cfg.binary.is_empty() {
+        let path = PathBuf::from(&cfg.binary);
         if path.is_file() {
             return Ok(path);
         }
         return Err(AppError::Internal(format!(
-            "configured tor.binary_path {} not found",
+            "configured server.tor.binary {} not found",
             path.display()
         )));
     }
@@ -60410,8 +60506,9 @@ let user_agent = format!("{}-cli/{}", PROJECT_NAME, env!("CARGO_PKG_VERSION"));
 1. `--token` flag (explicit)
 2. `--token-file` flag (file path)
 3. Environment variable: `{PROJECT_NAME}_TOKEN`
-4. Config file: `cli.yml` → `auth.token: xxx`
-5. Token file: `{config_dir}/token` (Unix: `~/.config/{internal_org}/{internal_name}/token`, Windows: `%APPDATA%\{internal_org}\{internal_name}\token`)
+4. Config file: `cli.yml` → `auth.token`
+5. Config file: `cli.yml` → `auth.token_file` (path of a file holding the token; a relative path resolves under `{config_dir}`)
+6. Token file: `{config_dir}/token` (Unix: `~/.config/{internal_org}/{internal_name}/token`, Windows: `%APPDATA%\{internal_org}\{internal_name}\token`)
 
 **Token format:** See PART 11 "API Token Security" for token format and validation.
 
@@ -60443,7 +60540,19 @@ pub fn get_token(flags: &Flags, cfg: &CliConfig, config_dir: &PathBuf) -> anyhow
             return Ok(Some(token.clone()));
         }
     }
-    // 5. Default token file
+    // 5. Config token_file
+    if let Some(file) = &cfg.token_file {
+        if !file.is_empty() {
+            let path = config_dir.join(file);
+            if let Ok(data) = fs::read_to_string(&path) {
+                let token = data.trim().to_string();
+                if !token.is_empty() {
+                    return Ok(Some(token));
+                }
+            }
+        }
+    }
+    // 6. Default token file
     let token_path = config_dir.join("token");
     if let Ok(data) = fs::read_to_string(&token_path) {
         let token = data.trim().to_string();
@@ -60485,15 +60594,15 @@ export {PROJECT_NAME}_TOKEN="usr_abc123..."
 
 ## CLI Token Revocation Handling
 
-**When a user's API token is revoked server-side (admin clicked "Revoke" on the user's token, or the user logged out from another session), running CLI processes get `401 TOKEN_REVOKED` on their next request. The CLI's response MUST be graceful, not a crash:**
+**When a user's API token is revoked server-side (admin clicked "Revoke" on the user's token, or the user logged out from another session), running CLI processes get the generic `401 TOKEN_INVALID` on their next request (a bearer token that is revoked, expired or unknown always answers the same way, so the server never reveals which). The CLI's response MUST be graceful, not a crash:**
 
 | Scenario | CLI behavior |
 |----------|--------------|
-| Interactive (TUI) session | Show a modal: "Your session has been revoked. Please log in again." Block until user picks "Re-login" (drops to inline `{project_name}-cli login` prompt) or "Quit". Don't kill in-flight UI state — preserve any unsaved drafts in `{config_dir}/draft/`. |
-| Non-interactive (single-shot command, scripted use) | Print to stderr: `error: your API token has been revoked. Run '{project_name}-cli login' to re-authenticate.` Exit with a non-zero code (PART 8 has an exit-code table for `--status` only — for general CLI use, simply exit non-zero so shell pipelines see the failure). |
+| Interactive (TUI) session | Show a modal: "Your session is no longer valid. Please log in again." Block until user picks "Re-login" (drops to inline `{project_name}-cli login` prompt) or "Quit". Don't kill in-flight UI state — preserve any unsaved drafts in `{config_dir}/draft/`. |
+| Non-interactive (single-shot command, scripted use) | Print to stderr: `error: your API token was rejected (revoked, expired or no longer valid). Run '{project_name}-cli login' to re-authenticate.` Exit with a non-zero code (PART 8 has an exit-code table for `--status` only — for general CLI use, simply exit non-zero so shell pipelines see the failure). |
 | Background watch / streaming (e.g., `{project_name}-cli watch`) | Stop the stream, print the same stderr message, exit with code `77`. Do NOT auto-retry — re-auth must be a deliberate user action to prevent prompt-loops on credentials. |
 
-**On `401 TOKEN_REVOKED`:** the CLI MUST also delete the cached token from `cli.yml` / `token` so the next invocation prompts for fresh credentials instead of replaying the dead token. Same behavior on `401 TOKEN_EXPIRED`.
+**On `401 TOKEN_INVALID` for a request that carried the stored token:** the CLI MUST also delete the cached token from `cli.yml` / `token` so the next invocation prompts for fresh credentials instead of replaying the dead token. The CLI cannot tell a revoked token from an expired or unknown one, and never claims to. It treats `401 TOKEN_EXPIRED` (a browser session or one-shot link) the same way.
 
 **No 3-channel propagation like agents:** CLI is short-lived and request-driven, so the simple "next request returns 401, CLI exits gracefully" pattern is sufficient. There's no long-poll/WebSocket channel to push a control message.
 
@@ -60568,7 +60677,7 @@ cli:
 | Event | Producer | Description |
 |-------|----------|-------------|
 | `cli.update_started` | Server | A CLI binary download was served: logged with the OS-arch, the served version and the client IP |
-| `cli.token_revoked_detected` | Server | The server answered `401 TOKEN_REVOKED` to a CLI request (User-Agent `{project_name}-cli/...`): logged with `token_prefix_sha256[:8]` (the stable hash, never a plaintext prefix), never the token |
+| `cli.token_rejected` | Server | The server answered `401 TOKEN_INVALID` to a bearer request from a CLI (User-Agent `{project_name}-cli/...`; the cause, revoked, expired or unknown, is recorded in this event only and never sent to the caller) (User-Agent `{project_name}-cli/...`): logged with `token_prefix_sha256[:8]` (the stable hash, never a plaintext prefix), never the token |
 | `cli.update_completed` | CLI | The CLI restarted on the new version (old version, new version, OS-arch) |
 | `cli.update_checksum_invalid` | CLI | The SHA-256 did not match the published checksum (versions, OS-arch) |
 | `cli.update_forced` | CLI | The CLI is below `cli_min_version` and refuses further requests (current version, minimum) |
@@ -60577,20 +60686,20 @@ cli:
 
 ## User/Org Context (Smart Detection, NON-NEGOTIABLE)
 
-**If project uses PART 34 (Multi-User), client MUST support the `--user` flag for user context; the `+NAME` organization context and the org rows below exist only when the project also declares PART 35 (Organizations). With PART 34 alone there is only the user context, `+NAME` is rejected as a usage error, and there are no organization privacy settings. Server auto-detects the type.**
+**If project uses PART 34 (Multi-User), client MUST support the `--user` flag for user context; the `+NAME` organization context and the org rows below exist only when the project also declares PART 35 (Organizations). With PART 34 alone there is only the user context, `+NAME` is rejected as a usage error, and there are no organization privacy settings. The CLI resolves a bare name (user route first, then org: "Name Resolution").**
 
 ### --user Flag
 
 | Flag | Description |
 |------|-------------|
-| `--user NAME` | Target user OR org (server auto-detects) |
+| `--user NAME` | Target user OR org (the CLI tries the user route, then the org route: "Name Resolution") |
 | `--user @NAME` | Force user context (explicit) |
 | `--user +NAME` | Force org context (explicit) |
 
 **Smart detection priority:**
 1. If prefixed with `@` → user
 2. If prefixed with `+` → org
-3. Otherwise → server auto-detects from name
+3. Otherwise → the CLI tries the user route first and, on `404`, the org route ("Name Resolution")
 
 ### Global Token (Works Across User + Orgs)
 
@@ -60609,80 +60718,42 @@ Token: usr_abc123... (user: alice)
 
 **One user token, multiple contexts.** A user token reaches the user's own orgs by role. An `org_` token is different: it belongs to the org (automation that must outlive any member) and reaches that org only.
 
-### Server-Side Smart Detection
+### Name Resolution (the CLI resolves; the server has no detection route)
 
-**Server MUST auto-detect if target is user or org:**
+**The URL family fixes the target type, and the server never guesses it from a bare name.** `/api/{api_version}/users/{name}/...` is a user target and `/api/{api_version}/orgs/{slug}/...` an organization target. There is NO route that answers "is this name a user or an org", because it would reveal which names exist. The CLI resolves an unprefixed `--user NAME` itself: it tries the user route first and, only when that answers `404 NOT_FOUND`, the org route, and it remembers the result for the rest of the run. An unknown name and a name the token may not see answer identically (`404 NOT_FOUND`) on both families, so the second try gives nothing away.
 
 ```rust
-use axum::extract::State;
-use std::sync::Arc;
-
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum TargetType {
     User,
     Org,
-    Unknown,
 }
 
-// detect_target_type determines if name is user or org
-pub async fn detect_target_type(
-    state: &Arc<AppState>,
-    name: &str,
-) -> Result<TargetType, AppError> {
-    // 1. Check explicit prefix
-    if name.starts_with('@') {
-        return Ok(TargetType::User);
-    }
-    if name.starts_with('+') {
-        return Ok(TargetType::Org);
-    }
-
-    // 2. Strip prefix for lookup
-    let clean_name = name.trim_start_matches(['@', '+']);
-
-    // 3. Check user table first (users are more common)
-    if user_exists(&state.db, clean_name).await? {
-        return Ok(TargetType::User);
-    }
-
-    // 4. Check org table
-    if org_exists(&state.db, clean_name).await? {
-        return Ok(TargetType::Org);
-    }
-
-    // 5. Not found
-    Err(AppError::NotFound)
-}
-
-// validate_access checks if token has access to target
+/// Checks a token against a target whose type the route family already fixed.
+/// An unknown target and one the token cannot see both answer `NotFound` (no existence hints);
+/// only an org MEMBER who lacks the action gets `Forbidden`.
 pub async fn validate_access(
-    state: &Arc<AppState>,
+    state: &AppState,
     token: &Token,
-    target: &str,
+    target_type: TargetType,
+    name: &str,
     action: &str,
 ) -> Result<(), AppError> {
-    let target_type = detect_target_type(state, target).await?;
-    let clean_name = target.trim_start_matches(['@', '+']);
-
     match target_type {
-        TargetType::User => {
-            // Token owner must BE this user
-            let user_id = get_user_id(&state.db, clean_name).await?;
-            if token.user_id != user_id {
-                return Err(AppError::Forbidden);
-            }
-            Ok(())
-        }
+        TargetType::User => match state.users.id_by_name(name).await? {
+            Some(id) if id == token.user_id => Ok(()),
+            _ => Err(AppError::NotFound),
+        },
         TargetType::Org => {
-            // Token owner must have permission in this org
-            let org = get_org(&state.db, clean_name).await?;
-            let role = get_org_role(&state.db, token.user_id, org.id).await?;
-            if !role.can(action) {
-                return Err(AppError::Forbidden);
+            let Some(org) = state.orgs.by_slug(name).await? else {
+                return Err(AppError::NotFound);
+            };
+            match state.orgs.role_of(token.user_id, org.id).await? {
+                None => Err(AppError::NotFound),
+                Some(role) if role.can(action) => Ok(()),
+                Some(_) => Err(AppError::Forbidden),
             }
-            Ok(())
         }
-        TargetType::Unknown => Err(AppError::NotFound),
     }
 }
 ```
@@ -60702,7 +60773,7 @@ pub async fn validate_access(
 # GET /api/{api_version}/orgs/acme-corp/{resource}
 {project_name}-cli --user +acme-corp list
 
-# Auto-detect: CLI determines if name is user or org
+# Bare name: the CLI tries the user route, then the org route on 404
 # GET /api/{api_version}/users/alice/{resource} (if user)
 {project_name}-cli --user alice list
 # GET /api/{api_version}/orgs/acme-corp/{resource} (if org)
@@ -60720,7 +60791,7 @@ pub async fn validate_access(
 | `list` (no flag) | `GET /api/{api_version}/users/{resource}` (current user) |
 | `--user @alice list` | `GET /api/{api_version}/users/alice/{resource}` |
 | `--user +acme-corp list` | `GET /api/{api_version}/orgs/acme-corp/{resource}` |
-| `--user alice list` | Auto-detect → `/api/{api_version}/users/alice/{resource}` or `/api/{api_version}/orgs/alice/{resource}` |
+| `--user alice list` | `/api/{api_version}/users/alice/{resource}`, and on `404` `/api/{api_version}/orgs/alice/{resource}` |
 
 **Routes outside the `/users/` and `/orgs/` families.** `--user` applies only to resources that live under `/api/{api_version}/users/{name}/` or `/api/{api_version}/orgs/{slug}/`. A command that maps to any other route family, such as a protocol API whose own path already names its namespace (an OCI registry `/v2/{namespace}/{repository}/...`, an Incus-style `/1.0/...` API, or any compatibility path of the IDEA.md inventory), takes its namespace from that path, and the client REJECTS `--user` for it with a usage error (exit `2`) that names the flag, never silently ignoring it. Which namespace such a path segment may name for a token is decided by the server from the token's owner, exactly as for URL-scoped routes.
 
@@ -60758,7 +60829,7 @@ CLI receives --user flag
 
 ### Smart Context Detection (Based on Token Scope)
 
-**`--user` flag only needed when token has multiple contexts. Server auto-detects when possible.**
+**`--user` flag only needed when token has multiple contexts. The CLI resolves a bare name ("Name Resolution").**
 
 | Token Scope | `--user` Needed? | Default Context |
 |-------------|------------------|-----------------|
@@ -60956,7 +61027,7 @@ display:
 - Accessibility requirements
 - Testing specific modes
 
-**Auto-detection remains default.** Config override is for users who explicitly want to force a mode. When both a display and an interactive terminal exist, the GUI wins; the TUI is only the fallback when no display is available. A command argument always beats every display mode.
+**Auto-detection remains default.** Config override is for users who explicitly want to force a mode. A remote session (SSH or Mosh) always uses the TUI, even when `DISPLAY` is set through X11 forwarding ("Why remote sessions skip GUI"); otherwise, when both a display and an interactive terminal exist, the GUI wins, and the TUI is only the fallback when no display is available. A command argument always beats every display mode.
 
 | Condition | Result |
 |-----------|--------|
@@ -63119,7 +63190,7 @@ Options:
 --server <URL>                         - Server URL (default: from config)
 --token <TOKEN>                        - API token for authentication
 --token-file <FILE>                    - Read token from file
---user <NAME>                          - Target user or org (auto-detect, @user, +org)
+--user <NAME>                          - Target user or org (@user, +org, or a bare name tried as user, then org)
 --config <NAME>                        - Config profile name (default: cli.yml)
 --debug                                - Debug output
 --color <auto|on|off>                  - Color output (default: auto)
@@ -64273,6 +64344,21 @@ Agent both sends data AND receives commands. Full two-way communication.
 | Apply configurations pulled from server | **Receive Only** | Puppet, CFEngine |
 | Both apply config AND report detailed state | **Bidirectional** | Salt, Ansible+callback |
 
+### Server-to-Agent Instructions (signed, declarative, bounded)
+
+**Applies when the direction is `receive` or `both`** (a `send`-only agent receives nothing and defines none of this). Anything the server delivers to an agent that changes what the agent does (a policy, a schedule, a configuration) is a SIGNED, DECLARATIVE instruction: values from a closed schema, never a script, a shell command or code, and never a task queue ("Tasks" above). TLS carries it, in addition to the signature and never instead of it.
+
+| Item | Contract |
+|------|----------|
+| **Envelope** | JSON `{ "kid": "...", "alg": "ed25519", "payload": "<base64url JSON>", "sig": "<base64url Ed25519 signature over the payload bytes>" }` |
+| **Payload** | `{ "agent_id": "...", "seq": 42, "issued_at": "RFC 3339 UTC", "expires_at": "RFC 3339 UTC", "type": "...", "body": { ... } }`. `type` is one of the closed set the project declares in IDEA.md `### Agent` (plus the built-in `key_rollover` and `key_revoke`); `body` is validated against that type's schema, which IDEA.md also declares |
+| **Signing key** | An Ed25519 key the server generates the first time it needs one; the private half is `server.agents.signing_key` in `secrets.yml` (`enc:v1:`, shared in Cluster Mode through `srv_secrets`), the public half and its `kid` (the first 16 hex characters of the SHA-256 of the public key) are returned in the registration response and by the agent's policy poll |
+| **Trust** | The agent pins the public key it received at registration, over TLS, and trusts only pinned keys. A rotation is a `key_rollover` instruction signed by a currently trusted key that introduces the next `kid` and public key; a `key_revoke` names a `kid` to stop trusting and must be signed by a DIFFERENT trusted key. An agent left with no trusted key reports `policy key unknown` in its health payload and applies nothing until it is enrolled again |
+| **Verification, in order** | (1) `kid` is trusted and the signature verifies (constant time); (2) `agent_id` is this agent's own; (3) `expires_at` has not passed and `issued_at` is not in the future, each with 5 minutes of clock skew; (4) `seq` is greater than the last applied `seq` for this agent, which the agent persists; (5) `type` is known; (6) `body` validates against its schema. An instruction that fails any step is dropped whole, logged once at WARN with the failing step, never partly applied, and never executed |
+| **Replay and revocation** | A replayed or older `seq`, an expired payload and a payload for another agent are rejected by steps 2–4. Revoking an agent's token ("Agent Tokens") stops delivery at once; deleting the signing key is a rotation, never a silent regeneration |
+| **Delivery** | The agent polls `GET {base}/policy?after_seq={n}` with its own agent token; the answer is the list of envelopes with a greater `seq`, oldest first, possibly empty |
+| **Tests** | A tampered payload, a wrong `kid`, an expired payload, a repeated `seq`, another agent's `agent_id`, an unknown `type` and a body that fails its schema are each rejected and none changes the agent's state; a `key_rollover` signed by the current key is accepted and the old key still verifies until it is revoked |
+
 ### Security Implications by Pattern
 
 | Pattern | Risk Level | Key Concerns |
@@ -64338,7 +64424,7 @@ Answer these questions for your specific project:
 | Attribute | Value |
 |-----------|-------|
 | Binary naming | `{project_name}-agent-{os}-{arch}` |
-| Examples | `monitor-agent-linux-amd64`, `monitor-agent-windows-arm64` |
+| Examples | `monitor-agent-linux-amd64`, `monitor-agent-windows-amd64` |
 | Versioning | Same as server and client |
 | Build | Part of same Makefile (`make build` builds all if `src/agent/` exists) |
 | Config file | `{config_dir}/agent.yml` (same dir as server) |
@@ -64830,7 +64916,7 @@ mode: ""
 | Step | Action |
 |------|--------|
 | 1. Discover | `/api/autodiscover` returns `agent_versions: { "linux-amd64": {"version": "1.2.3", "sha256": "..."}, ... }` and `agent_min_version` (the value of `server.update.agent_min_version`; empty means no minimum). The agent checks on every (re)connect and every `update.check_interval` (default `6h`). |
-| 2. Decide | If `current_version < agent_versions[os-arch].version`: with `update.auto: false` (default) the agent installs nothing and reports `update_available: {version}` in its next health payload so the server shows it to admins; with `update.auto: true` it continues. If `current_version < agent_min_version`: the agent stops collecting (the offline buffer is kept), keeps health reporting, reports `update_required`, and waits; it installs only when `update.auto: true` or `--update yes` is run. |
+| 2. Decide | If `current_version < agent_versions[os-arch].version`: with `update.auto: false` (default) the agent installs nothing and reports `update_available: {version}` in its next health payload so the server shows it to admins; with `update.auto: true` it continues. If `current_version < agent_min_version`: the agent stops collecting (the offline buffer is kept), keeps health reporting, reports `update_required: {agent_min_version}` in its next heartbeat and health payload, and waits; it installs only when `update.auto: true` or `--update yes` is run. |
 | 3. Download | Fetch `{base}/agent/binaries/{project_name}-agent-{os}-{arch}` over HTTPS with the agent token (always authenticated). Save to a tmp path (`${TMPDIR:-$HOME/.local/tmp}/{project_org}/{internal_name}/runs/{run-id}/agent.update.tmp` per the spec's tmp-dir rules). |
 | 4. Verify SHA-256 | Same `verifyChecksum()` from PART 23 — match against the `sha256` from autodiscover. Mismatch → delete temp, emit `agent.update_checksum_invalid`, keep running the current version. |
 | 5. Flush | Flush the offline buffer to the server, bounded by `server.timeout`, so no collected items are lost to the restart. |
@@ -66755,8 +66841,9 @@ server:
 
 ### SAML SP Certificate Management
 
-- **Lifecycle (one owner, idempotent):** the SAML provider service owns each provider's SP instance and keypair; nothing else creates either. The keypair is created at most once per provider: when the provider is first saved enabled (admin panel or API) or, for a provider defined in `server.yml`, at the first start that finds it enabled with no stored keypair. The private key is stored in exactly one place, `secrets.yml` as `server.auth.saml.providers[].sp_private_key_pem` (`enc:v1:`, backed up with `secrets.yml`), and the certificate beside it in `server.yml`; creation first re-reads `secrets.yml` and generates only when the key is still absent, and in Cluster Mode it is written through `srv_secrets` ("Cluster Mode" secrets row, where the higher `version` wins and every node rewrites its own file), so a repeated save, a restart or another node finds the stored key and reuses it. At startup and on every provider change, the service builds the provider's one SP instance from the stored configuration and keypair, replacing the previous instance; disabling a provider keeps its keypair, deleting it removes the keypair
-- **Default (zero-config):** on first enable of a provider (the Lifecycle above), the server generates a self-signed SP signing/encryption keypair (`auto_generate_cert: true`), persists the private key encrypted at rest in `secrets.yml` (`sp_private_key_pem`, the Lifecycle above), and publishes the public cert in SP metadata. The daily scheduler task `saml_cert_rotation` checks every provider with `auto_generate_cert: true`; when the certificate expires within 30 days (or within 10% of `cert_expiry_days` when that is shorter), it generates the new keypair, publishes BOTH certificates in SP metadata for 7 days so the IdP picks up the new one, then switches signing to it and drops the old one. A failure logs ONE ERROR, raises an admin notice and is retried at the next daily run.
+- **Lifecycle (one owner, idempotent):** the SAML provider service owns each provider's SP instance and keypair; nothing else creates either. The keypair is created at most once per provider: when the provider is first saved enabled (admin panel or API) or, for a provider defined in `server.yml`, at the first start that finds it enabled with no stored keypair. **Storage, one place per item:** the private key is `server.auth.saml.providers[].sp_private_key_pem` in `secrets.yml` (`enc:v1:`, backed up with it, shared in Cluster Mode through `srv_secrets`); the certificate is `server.auth.saml.providers[].sp_certificate_pem`, a shared setting (in `server.yml` on a single instance; in Cluster Mode in `srv_config`, written to every node's `server.d/cluster.yml`, "Config Sync"), never a secret. Creation re-reads both and generates only when the key is still absent, so a repeated save, a restart or another node finds the stored pair and reuses it. **Stable URLs:** the SP instance is built once at startup from the stored configuration, never from a request: `sp_entity_id` and `acs_url` default to values derived from `server.baseurl` (the configured public URL, FQDN-based) and are fixed for the provider, because the IdP pins them. A request that arrives on another host (a Tor or I2P address, an alias) is not offered SAML sign-in. The service rebuilds the provider's one SP instance on every provider change, replacing the previous one; disabling a provider keeps its keypair, deleting it removes the keypair and its staged next pair
+- **Default (zero-config):** on first enable of a provider (the Lifecycle above), the server generates a self-signed SP signing/encryption keypair (`auto_generate_cert: true`), stores the key and certificate as the Lifecycle says, and publishes the public cert in SP metadata. The daily task `saml_cert_rotation` rotates every provider with `auto_generate_cert: true` when its certificate expires within 30 days (or within 10% of `cert_expiry_days` when that is shorter), with the staged protocol below. A failure logs ONE ERROR, raises an admin notice and is retried at the next daily run.
+- **Rotation protocol (two keys during the overlap, recoverable after a crash):** the overlap holds a staged next pair beside the current one: `sp_private_key_pem_next` in `secrets.yml` and `sp_certificate_pem_next` plus `sp_promote_at` (RFC 3339 UTC) in the shared configuration. (1) **Stage:** generate the next keypair, write `sp_private_key_pem_next` first, then `sp_certificate_pem_next` and `sp_promote_at = now + 7 days`; SP metadata publishes BOTH certificates from the moment the next certificate exists, and signing keeps using the current key. (2) **Promote** when `sp_promote_at` has passed (checked by the daily task and at startup): write `sp_private_key_pem` = the next key, then `sp_certificate_pem` = the next certificate, then clear `sp_certificate_pem_next`, `sp_promote_at` and `sp_private_key_pem_next`, in that order; signing switches to the new key at that point and the SP instance is rebuilt. (3) **Recovery:** every step is idempotent and the state is read at each start and daily run: a staged key with no staged certificate gets its self-signed certificate derived again from that key and staging resumes; a staged certificate with no staged key is dropped together with `sp_promote_at` (the stage is aborted and the next run stages again); a current pair that already equals the staged pair only needs the clearing steps. In Cluster Mode the task is global (one pass per cluster) and writes through `srv_secrets` and `srv_config`, so every node converges on the same state; backups include both secret fields.
 - **Admin-supplied:** `auto_generate_cert: false` uses operator PEM `sp_cert_path`/`sp_key_path` (e.g. a cert already trusted by the IdP). Rotation is the operator's responsibility.
 - **Key and certificate files (`sp_cert_path`, `sp_key_path`):** a relative path resolves under `{config_dir}/ssl/` (an absolute path is used as given); each must be a regular file: a symlink, a directory or a device is refused. The private-key file is a private path ("Directory Validation Rules": mode `0600`, owned by the service user, repaired at every start like the other private paths); the certificate may be `0644`. A missing or unreadable file, or a certificate that does not match the key, disables THAT provider with ONE ERROR naming the provider and the path and an admin-panel notice; the server still starts and every other sign-in method keeps working ("Startup Never Fails").
 - Because most IdPs pin the SP cert from uploaded metadata, rotating the SP cert requires re-handing metadata (or the new cert) to the IdP; the admin UI surfaces the current cert fingerprint + expiry.
@@ -67020,8 +67107,8 @@ server:
       # Block specific domains
       blocked_domains: []
 
-      # Invite / activation settings (admin-generated links)
-      # How long invite or activation links are valid by default: 1h, 6h, 24h, 48h or 7d (the invite form offers the same choices)
+      # Invite settings (admin-generated invitation links only)
+      # How long a user invitation link is valid by default: 1h, 6h, 24h, 48h or 7d (the invite form offers the same choices). It does NOT apply to the activation link of an admin-created account, which is fixed at 24 hours
       invite_expiration: 7d
 
     roles:
@@ -67551,6 +67638,7 @@ PATCH /api/{api_version}/users/settings/privacy
 | Invite list | Table | All invites with status |
 | Expiration | Date picker | When invite expires |
 | Invited username | Read-only | The account name selected by the administrator when creating this one-use invite |
+| Role | Select | The regular-user role the accepted account gets (default `user`); stored on the invite as `role` and applied at acceptance |
 | Revoke | Button | Disable invite |
 
 ## Route Standards
@@ -68358,7 +68446,7 @@ User registration invite codes (multi-user apps only).
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/api/{api_version}/server/{admin_path}/users/invites` | GET | List user invite codes |
-| `/api/{api_version}/server/{admin_path}/users/invites` | POST | JSON `{ "username": "…", "expires_at": "RFC3339 timestamp or null" }`; bind the invite to that exact admin-selected username and persist `max_uses = 1`; return `{ "id": "…", "code": "…", "username": "…", "expires_at": "…", "max_uses": 1 }` (raw code returned once only) |
+| `/api/{api_version}/server/{admin_path}/users/invites` | POST | JSON `{ "username": "…", "expires_at": "RFC3339 timestamp or null", "role": "user" }`; `role` is optional, one of the regular-user role slugs of "User Roles & Permissions" (default `user`; a Server Admin is invited only through the admin invites, never here), `422` for any other value; bind the invite to that exact admin-selected username and role and persist `max_uses = 1`; return `{ "id": "…", "code": "…", "username": "…", "role": "user", "expires_at": "…", "max_uses": 1 }` (raw code returned once only) |
 | `/api/{api_version}/server/{admin_path}/users/invites/{id}` | GET | Get invite details |
 | `/api/{api_version}/server/{admin_path}/users/invites/{id}` | DELETE | Revoke invite |
 
@@ -68366,7 +68454,7 @@ User registration invite codes (multi-user apps only).
 
 | Web action | Form fields | Paired API route | Result |
 |-----|-----|-----|-----|
-| `POST /server/{admin_path}/users/invites` | `username`, `expires_at` (optional RFC 3339) | `POST /api/{api_version}/server/{admin_path}/users/invites` | `303` back to the page; the raw invite code is shown ONCE on that page load (the one-use view cookie of "Token delivery") and only its SHA-256 is stored |
+| `POST /server/{admin_path}/users/invites` | `username`, `expires_at` (optional RFC 3339), `role` (a select of the regular-user roles, default `user`) | `POST /api/{api_version}/server/{admin_path}/users/invites` | `303` back to the page; the raw invite code is shown ONCE on that page load (the one-use view cookie of "Token delivery") and only its SHA-256 is stored |
 | `POST /server/{admin_path}/users/invites/{id}/revoke` | none | `DELETE /api/{api_version}/server/{admin_path}/users/invites/{id}` | `303`; a revoked or used code stops working at once and the row stays for the audit trail |
 
 ### Admin - Server Admins (`/api/{api_version}/server/{admin_path}/admins/`)
@@ -68718,7 +68806,7 @@ mysql://[username[:password]@]host[:port]/database[?params]
 ```yaml
 # All tables go in same database with prefixes:
 # - srv_* tables (config, admin_sessions, rate_limits, audit_log, scheduler_*, backups)
-# - usr_* tables (admins, users, tokens, password_resets, password_history, email_verifications, totp_secrets, passkeys, webauthn_challenges, reauth_proofs, recovery_keys, recovery_acknowledgements, trusted_devices, user_sessions)
+# - usr_* tables (admins, users, tokens, password_resets, password_history, email_verifications, totp_secrets, passkeys, webauthn_users, webauthn_challenges, reauth_proofs, recovery_keys, recovery_acknowledgements, trusted_devices, user_sessions)
 ```
 
 ### Table Prefixes in Shared Database
@@ -68726,7 +68814,7 @@ mysql://[username[:password]@]host[:port]/database[?params]
 | Prefix | Tables |
 |--------|--------|
 | `srv_` | `srv_config`, `srv_config_meta`, `srv_admin_sessions`, `srv_rate_limits`, `srv_audit_log`, `srv_scheduler_tasks`, `srv_scheduler_history`, `srv_backups`, `srv_cluster_state` |
-| `usr_` | `usr_admins`, `usr_users`, `usr_tokens`, `usr_password_resets`, `usr_password_history`, `usr_email_verifications`, `usr_totp_secrets`, `usr_passkeys`, `usr_webauthn_challenges`, `usr_reauth_proofs`, `usr_recovery_keys`, `usr_recovery_acknowledgements`, `usr_trusted_devices`, `usr_user_sessions` |
+| `usr_` | `usr_admins`, `usr_users`, `usr_tokens`, `usr_password_resets`, `usr_password_history`, `usr_email_verifications`, `usr_totp_secrets`, `usr_passkeys`, `usr_webauthn_users`, `usr_webauthn_challenges`, `usr_reauth_proofs`, `usr_recovery_keys`, `usr_recovery_acknowledgements`, `usr_trusted_devices`, `usr_user_sessions` |
 
 ### Cluster Requirements
 
@@ -69503,7 +69591,7 @@ async fn update_heartbeat(pool: &PgPool, node_id: &str) {
 | Display Name | `{hostname}` | Yes |
 | Public URL | `https://{fqdn}`, built from the node's resolved FQDN (PART 8 → "Resolution Order") | Yes, via `/server/{admin_path}/nodes/settings` |
 
-A node ID is 1–63 lowercase ASCII characters matching `[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?`; IDs are unique within the cluster. Before joining, the operator may set an ID through `/server/{admin_path}/nodes/settings`; after the first successful join it is immutable. The default is the lowercased first DNS label of the hostname when valid, otherwise `node-{random 8 lowercase hex}`. The Public URL is validated on save: scheme `https`, a public DNS name as host (no IP literal, `localhost`, single-label or internal name), no userinfo, path, query or fragment. Resolve the name and reject the URL unless every A/AAAA answer is globally reachable unicast; pin one validated address for the health request while preserving TLS SNI and the HTTP Host, disable redirects, require a valid certificate, and use a five-second timeout. The node's own `/server/healthz` must answer HTTP 200 with the documented healthy response. A node without a valid Public URL is left out of `cluster.nodes`; its hostname or IP is never published instead.
+A node's identity settings are the node-local keys `server.cluster.node_id`, `server.cluster.display_name` and `server.cluster.public_url` in its own `server.yml` ("Config Sync": every `server.cluster.*` key except `prune_after` is node-local). A node ID is 1–63 lowercase ASCII characters matching `[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?`; IDs are unique within the cluster. Before joining, the operator may set an ID through `/server/{admin_path}/nodes/settings`; after the first successful join it is immutable. The default is the lowercased first DNS label of the hostname when valid, otherwise `node-{random 8 lowercase hex}`. The Public URL is validated on save: scheme `https`, a public DNS name as host (no IP literal, `localhost`, single-label or internal name), no userinfo, path, query or fragment. Resolve the name and reject the URL unless every A/AAAA answer is globally reachable unicast; pin one validated address for the health request while preserving TLS SNI and the HTTP Host, disable redirects, require a valid certificate, and use a five-second timeout. The node's own `/server/healthz` must answer HTTP 200 with the documented healthy response. A node without a valid Public URL is left out of `cluster.nodes`; its hostname or IP is never published instead.
 
 #### First Node Behavior
 
@@ -69647,7 +69735,7 @@ When using remote database, the same tables are created but with appropriate typ
 - Multiple admin rows supported — one row per Server Admin
 - First admin created via setup wizard on first run
 - Additional admins via invite (`/server/{admin_path}/admins/invite`) or OIDC/LDAP/SAML `admin_groups` provisioning (PART 34)
-- Setup token shown once on an interactive operator TTY; never logged or written to a file, used to access `/server/{admin_path}/setup`
+- Setup token plaintext shown once on an interactive operator TTY; never logged or written to a file (only its SHA-256 hash is stored), used to access `/server/{admin_path}/setup`
 - Admin password and API token created during setup wizard (user must copy)
 - Admin API tokens live in the unified `tokens` table (`owner_type = 'admin'`), not in this table
 
@@ -72241,7 +72329,7 @@ make docker
 - [ ] Static binary via musl target - no exceptions
 - [ ] Single binary with ALL assets embedded (rust-embed)
 - [ ] No external runtime dependencies beyond the documented overlay daemons (`tor`, `i2pd`: used only when present, the server runs without them)
-- [ ] Builds for 7 platforms (linux/darwin/windows × amd64/arm64, freebsd × amd64) via cargo-dist
+- [ ] Builds for 6 platforms (linux/darwin × amd64/arm64, windows × amd64, freebsd × amd64) via cargo-dist
 - [ ] Binary handles ALL initialization (no setup scripts)
 - [ ] Creates directories on first run
 - [ ] Sets permissions based on run context
@@ -72496,7 +72584,7 @@ make docker
 - [ ] beta.yml - Beta releases
 - [ ] devel.yml - Daily builds and eligible code-changing pushes to `main`; documentation-only pushes are filtered
 - [ ] docker.yml - Docker image builds
-- [ ] All 7 platform builds
+- [ ] All 6 platform builds
 - [ ] Automated testing in CI (cargo test)
 - [ ] Release artifacts uploaded
 - [ ] Docker images pushed to registry
@@ -73030,7 +73118,7 @@ make docker
 
 ### Build Requirements
 
-- [ ] All 7 platforms built (linux/darwin/windows × amd64/arm64, freebsd × amd64)
+- [ ] All 6 platforms built (linux/darwin × amd64/arm64, windows × amd64, freebsd × amd64)
 - [ ] musl target (`--target x86_64-unknown-linux-musl`) for static binaries
 - [ ] Version injected via `env!("CARGO_PKG_VERSION")` or build script
 - [ ] Checksums generated (SHA256)
@@ -73772,7 +73860,7 @@ Implement the required client, then any project-specific optional features:
 ### Phase 3: Polish & Release
 
 1. **Run full test suite** - `cargo test`
-2. **Build all 7 platforms** - Verify cross-platform builds (`cargo --config .cargo/release-paths.toml build --release --target x86_64-unknown-linux-musl` etc.)
+2. **Build all 6 platforms** - Verify cross-platform builds (`cargo --config .cargo/release-paths.toml build --release --target x86_64-unknown-linux-musl` etc.)
 3. **Test Docker images** - All compose files work
 4. **Complete README.md** - Production-first documentation
 5. **Complete LICENSE.md** - Include all embedded licenses
@@ -73824,7 +73912,7 @@ Implement the required client, then any project-specific optional features:
 - [ ] CI uses `container: image: casjaysdev/rust:latest` directly — no `docker/Dockerfile.build`, no `build-toolchain.yml`
 - [ ] CI/CD workflows configured
 - [ ] Automated builds work
-- [ ] Multi-platform builds work (7 platforms)
+- [ ] Multi-platform builds work (6 platforms)
 
 ### Documentation
 
@@ -73842,7 +73930,7 @@ Implement the required client, then any project-specific optional features:
 - [ ] All FINAL CHECKPOINT items checked
 - [ ] No TODO items marked as critical/blocker
 - [ ] All tests pass (`cargo test`)
-- [ ] All 7 platform builds succeed
+- [ ] All 6 platform builds succeed
 - [ ] Docker images build and run
 - [ ] Documentation published
 
@@ -73891,7 +73979,7 @@ Implement the required client, then any project-specific optional features:
 
 A successfully bootstrapped project should:
 
-✅ Compile to a single static binary for all 7 platforms (`cargo --config .cargo/release-paths.toml build --release --target <musl-target>`)
+✅ Compile to a single static binary for all 6 platforms (`cargo --config .cargo/release-paths.toml build --release --target <musl-target>`)
 ✅ Run in Docker with proper configuration
 ✅ Have working WebUI with theme support (light/dark/auto)
 ✅ Have working admin panel with all config options

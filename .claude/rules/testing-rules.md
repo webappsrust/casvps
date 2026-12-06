@@ -1,5 +1,23 @@
-# Testing & Development, ReadTheDocs Documentation, I18N & A11Y (AI.md PART 29, 30, 31)
+# Testing Rules (PART 29, 30, 31)
 
-This file is a navigation aid only. AI.md is the implementation source of truth.
-Read all relevant requirements in AI.md PART 29, 30, 31 before changing testing & development, readthedocs documentation, i18n & a11y.
-Follow SPEC.md overrides where present, then AI.md, then IDEA.md product behavior.
+⚠️ **These rules are NON-NEGOTIABLE. Violations are bugs.** ⚠️
+
+## CRITICAL - NEVER DO
+
+- Never claim tests, builds, browser checks, or docs rendering passed unless actually run and observed.
+- Never leave user-facing text untranslated or let locale files drift in key coverage.
+- Never treat rendered documentation as current without checking it against the application.
+
+## CRITICAL - ALWAYS DO
+
+- Use the isolated maintained Rust toolchain and the project-defined test, lint, coverage, and container workflows.
+- Keep ReadTheDocs configuration/navigation aligned with actual docs files and project behavior.
+- Add and maintain the required tests for application, route, container, browser, and localization behavior.
+
+## Key rules
+
+- PART 29 defines test classes, coverage, fixtures, and development commands.
+- PART 30 defines MkDocs/ReadTheDocs structure and required docs.
+- PART 31 defines locale resolution, complete locale parity, accessible behavior, and translation workflow.
+
+For complete details, see AI.md PART 29, 30, 31.

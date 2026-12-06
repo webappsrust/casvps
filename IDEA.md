@@ -40,6 +40,16 @@ CasVPS is a virtualization management product. It does not promise that every op
 
 The CasVPS server runs on Linux virtualization hosts only. Windows and macOS are guest operating systems where licensing and platform requirements permit; they are not supported server hosts.
 
+#### Network protocol behavior
+
+Network services support guest networking and PXE provisioning. DNS uses Hickory for DNS query processing, UDP/TCP on port 53, EDNS (RFC 6891), and DNS over TLS (RFC 7858) on TCP 853. The recursive forwarder enables DNSSEC validation (RFCs 4033–4035); configured local authoritative zones are currently unsigned. DNS dynamic UPDATE acceptance (RFC 2136 with TSIG) is not enabled by this server implementation. The certificate and private key used for DoT come from the server TLS configuration.
+
+DHCPv4 handles the client lease exchange and INFORM, RELEASE, DECLINE, relay forwarding through `giaddr`, client identifiers, option overload, option-request selection, RFC 3396 concatenation for opaque options, and RFC 3046 relay-agent option echo. Relays that send option 82 must be listed in `network.dhcp.trusted_relays`; untrusted relays are ignored. Additional server options are configured as `network.dhcp.options`, a map from numeric option codes to byte arrays, and are returned only when requested by option 55. Lease state is persisted in server configuration. DHCP uses UDP 67 on the server and UDP 68 for clients; Docker port publication does not carry layer-2 broadcasts, so directly connected clients require a layer-2-capable deployment and routed clients require a DHCP relay.
+
+TFTP serves PXE files and accepts RRQ and WRQ in octet and netascii modes. Uploads are restricted to existing directories beneath the configured TFTP root and are committed only after the final data block arrives. It implements the RFC 2347 option negotiation framework with `blksize` (RFC 2348), `timeout` and `tsize` (RFC 2349), plus RFC 7440 window transfers. `network.tftp.transfer_port_range` defaults to `40000-40099`; UDP 69 and the configured TID range must be published unchanged. TFTP mail mode is unsupported.
+
+Compose production and development files publish DNS UDP/TCP 53, DoT TCP 853, DHCP UDP 67, and TFTP UDP 69 plus UDP 40000-40099. The test Compose file uses a caller-supplied unique `TEST_RUN_NAME` for its project and network names.
+
 #### Browser pages
 
 | Path | Title | Purpose | Data shown or changed |

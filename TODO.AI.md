@@ -6,6 +6,9 @@ in the same change that completes it.
 ## Application Runtime
 
 - [ ] Implement AI.md configuration loading, application startup, listener binding, cancellation, and graceful shutdown.
+- [ ] Finish the root startup sequence: early config peek, create/repair the service identity and paths before reads, bind all configured privileged listeners, then drop privileges as the final root action.
+- [ ] Complete the general scheduler registry and handlers; persist all task state and history, recover missed runs, coordinate global tasks with cluster leases, and apply configured timeout/retry policy.
+- [ ] Propagate live merged configuration to each active service consumer and reload mutable service configuration without restarting the process.
 - [ ] Complete startup setup token, server banner, readiness, health, status, and CLI maintenance behavior.
 - [ ] Implement all enabled product features and versioned/compatibility API routes against `IDEA.md` and `AI.md`.
 

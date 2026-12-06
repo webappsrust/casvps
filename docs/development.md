@@ -10,10 +10,12 @@ make build
 make test
 ```
 
-The Makefile keeps Cargo, Rustup, sccache, and target artifacts in the stable
-project temporary directory outside the checkout. Docker image definitions
-are under `docker/`; CI uses explicit toolchain commands instead of Makefile
-targets.
+`make test` runs formatting and Clippy checks, dependency advisory and license
+checks, Rust unit tests with the 60% coverage gate, shell linting, and the basic
+Docker binary smoke suite in `tests/run_tests.sh`. The Makefile keeps Cargo,
+Rustup, sccache, and target artifacts in the stable project temporary
+directory outside the checkout. Docker image definitions are under `docker/`;
+CI uses explicit toolchain commands instead of Makefile targets.
 
 ## Source layout
 

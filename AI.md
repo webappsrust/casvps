@@ -39762,7 +39762,7 @@ Every project MUST include these scheduled tasks:
 | `session_cleanup` | Every 15 minutes | Remove expired sessions | No |
 | `privacy_request_worker` | Every minute | Claim and process queued export/deletion jobs; one global lease across the cluster, retry transient failures with bounded exponential backoff up to 24 hours | No |
 | `privacy_request_cleanup` | Daily at 03:45 | Expire ready export files after seven days and remove terminal request metadata after 30 days | No |
-| `public_ip_refresh` | On startup and every 12 hours (`@every 12h`) | Refresh the server's public addresses used for URL display when no higher-priority host source resolves: IPv4 by external lookup (containers and NAT hide the real address), IPv6 from the local interfaces' global unicast address (one source per family) | Yes |
+| `public_ip_refresh` | On startup and every 12 hours (`@every 12h`) | Refresh the server's public addresses used for URL display when no higher-priority host source resolves: one address per family by external lookup over that family (containers and NAT hide the real address): `ifcfg.us` is the default, then `ifconfig.co`, `ifconfig.me`, `api.ipify.org`, `icanhazip.com` and `checkip.amazonaws.com`, the first that answers wins; the interfaces' global unicast IPv6 address is used only when no lookup answers over IPv6 | Yes |
 | `ip_block_cleanup` | Every minute | Lift IP blocks whose duration has expired ("IP Block Management") | No |
 | `database_check` | Every minute (`@every 1m`; `server.scheduler.tasks.database_check.schedule`) | Database connection probe, the same as `checks.database` in `/server/healthz`; drives the `database_error` notification ("Database Connection Problem") and, with a remote database, the switch to the local mirror (PART 8 → "Local SQLite Mirror") | No |
 | `token_cleanup` | Every 15 minutes | Remove expired tokens, and used or expired simple-captcha challenges | No |
@@ -71405,36 +71405,48 @@ impl DomainService {
     }
 }
 
+/// IP lookup services, asked in this order; the first is the default. Each answers the caller's
+/// address as plain text over whichever family the request used; a service that does not answer
+/// one family (some are IPv4-only) is skipped for it.
+const IP_LOOKUP_SERVICES: [&str; 6] = [
+    "https://ifcfg.us",
+    "https://ifconfig.co",
+    "https://ifconfig.me/ip",
+    "https://api.ipify.org",
+    "https://icanhazip.com",
+    "https://checkip.amazonaws.com",
+];
+
 // discover_public_ips discovers our public IP addresses
 // Called on startup and every 12 hours (hardcoded, sensible interval)
 // Safe to expose in /server/healthz - same info available via `dig`
 async fn discover_public_ips() -> Result<Vec<IpAddr>, AppError> {
+    use std::net::{Ipv4Addr, Ipv6Addr};
+
     let mut ips = Vec::new();
 
-    // IPv4: Always use external lookup (containers/NAT hide real IP)
-    let ipv4_services = [
-        "https://api.ipify.org",
-        "https://ifconfig.me/ip",
-        "https://icanhazip.com",
-        "https://checkip.amazonaws.com",
-    ];
-
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(5))
-        .build()?;
-
-    for url in &ipv4_services {
-        if let Ok(ip) = fetch_ip(&client, url).await {
-            if ip.is_ipv4() {
-                ips.push(ip);
-                break;
+    // One lookup per family, bound to that family's unspecified address so the request leaves over
+    // it only (containers and NAT hide the real address)
+    for bind in [IpAddr::V4(Ipv4Addr::UNSPECIFIED), IpAddr::V6(Ipv6Addr::UNSPECIFIED)] {
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(5))
+            .local_address(bind)
+            .build()?;
+        for url in &IP_LOOKUP_SERVICES {
+            if let Ok(ip) = fetch_ip(&client, url).await {
+                if ip.is_ipv4() == bind.is_ipv4() {
+                    ips.push(ip);
+                    break;
+                }
             }
         }
     }
 
-    // IPv6: Check local interfaces first for global addresses
-    if let Some(global_v6) = get_local_global_ipv6() {
-        ips.push(global_v6);
+    // IPv6 fallback: no lookup answered over IPv6, so use a global address of a local interface
+    if !ips.iter().any(|ip| ip.is_ipv6()) {
+        if let Some(global_v6) = get_local_global_ipv6() {
+            ips.push(global_v6);
+        }
     }
 
     if ips.is_empty() {

@@ -42,7 +42,7 @@ The CasVPS server runs on Linux virtualization hosts only. Windows and macOS are
 
 #### Network protocol behavior
 
-Network services support guest networking and PXE provisioning. DNS uses Hickory for query processing over UDP/TCP 53, EDNS (RFC 6891), and DNS over TLS (RFC 7858) on TCP 853. Recursive lookups validate DNSSEC (RFCs 4033–4035); local authoritative zones are signed with an Ed25519 key stored in encrypted server secrets. RFC 2136 UPDATE requires a configured TSIG key explicitly granted to that zone; unsigned and ungranted updates are denied. The DoT certificate and private key come from server TLS configuration.
+Network services support guest networking and PXE provisioning. DNS uses Hickory for query processing over UDP/TCP 53, EDNS (RFC 6891), and DNS over TLS (RFC 7858) on TCP 853. Recursive lookups validate DNSSEC (RFCs 4033–4035); local authoritative zones are signed with an Ed25519 key stored in encrypted server secrets. RFC 2136 UPDATE requires a configured TSIG key explicitly granted to that zone; unsigned and ungranted updates are denied. The current server accepts Hickory-supported HMAC-SHA256, HMAC-SHA384, and HMAC-SHA512 keys. The DoT certificate and private key come from server TLS configuration.
 
 DHCPv4 handles the client lease exchange and INFORM, RELEASE, DECLINE, relay forwarding through `giaddr`, client identifiers, option overload, option-request selection, RFC 3396 concatenation for opaque options, and RFC 3046 relay-agent option echo. Relays that send option 82 must be listed in `network.dhcp.trusted_relays`; untrusted relays are ignored. Additional server options are configured as `network.dhcp.options`, a map from numeric option codes to byte arrays, and are returned only when requested by option 55. Lease state is persisted in server configuration. DHCP uses UDP 67 on the server and UDP 68 for clients; Docker port publication does not carry layer-2 broadcasts, so directly connected clients require a layer-2-capable deployment and routed clients require a DHCP relay.
 
@@ -151,20 +151,40 @@ Host configuration, network topology, guest inventories, credentials, certificat
 - `title`: CasVPS
 - `description`: Managing Linux virtualization hosts.
 - `actions`:
-  - `administration`: Administration, `/server/{admin_path}` (primary)
-  - `api`: API reference, `/server/docs/swagger`
+  - `id`: `help`
+    - `label`: Help and Quick Start
+    - `url`: `/server/help` (primary)
+  - `id`: `api`
+    - `label`: API reference
+    - `url`: `/server/docs/swagger`
 - `stats`:
   - `api-version`: API version, value from `server.api_version`
   - `host-platform`: Host platform, Linux
 - `sections`:
   - `workloads` (title: Workloads, feature cards):
-    - `virtual-machines`: Virtual machines, `/vms`
-    - `containers`: Containers, `/containers`
-    - `storage`: Storage, `/storage`
-    - `networking`: Networking, `/server/{admin_path}/networks`
-    - `operations`: Operations and monitoring, `/server/{admin_path}/monitoring`
+    - `id`: `virtual-machines`
+      - `label`: Virtual machines
+      - `description`: Create and manage virtual machine workloads.
+      - `url`: `/vms`
+    - `id`: `containers`
+      - `label`: Containers
+      - `description`: Create and manage container workloads.
+      - `url`: `/containers`
+    - `id`: `storage`
+      - `label`: Storage
+      - `description`: Review and manage host storage.
+      - `url`: `/storage`
+    - `id`: `networking`
+      - `label`: Networking
+      - `description`: Create isolated virtual networks and manage addresses.
+    - `id`: `operations`
+      - `label`: Operations and monitoring
+      - `description`: Review installation health and service availability.
+      - `url`: `/server/healthz`
   - `quick-start` (title: Quick Start):
-    - bash: `casvps-cli --help`
+    - `id`: `cli-help`
+      - `lang`: bash
+      - `command`: `casvps-cli --help`
 
 ### API routes
 

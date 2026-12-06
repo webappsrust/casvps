@@ -14877,6 +14877,7 @@ DOMAIN=myapp.com,www.myapp.com,api.myapp.com
 | Auto-infer wildcard | Infer `*.base` only when at least two valid hostnames share the same eTLD+1 and at least one is a strict subdomain of that base |
 | Learning | Two or more explicit `DOMAIN` entries skip learning. With one explicit `DOMAIN`, learn only strict subdomains from requests via trusted proxies. With no explicit `DOMAIN`, infer only from trusted-proxy learned hosts |
 | CORS auto-configured | All listed domains added to allowed origins |
+| Normalize on load | Each entry is cleaned once, before validation, by `NormalizeDomainEntry`: it drops a leading `http://` or `https://`, any path, query or fragment, a port and a trailing dot, and lowercases, so `https://MyApp.com/` is read as `myapp.com`. The port is dropped because it comes from the listener and the request, never from `DOMAIN`. The scheme is dropped too and is NOT used as a hint: `DOMAIN` names hosts, and the scheme comes from the rules of `{proto}` Resolution. An entry with another scheme (`ftp://`) or with userinfo is invalid. Duplicates after cleaning collapse into one; one INFO line names each entry that was changed. Every consumer (`{fqdn}`, the wildcard inference, CORS, the certificate names) reads the cleaned list |
 | Validate on startup | Invalid domains cause startup warning |
 
 **Examples:**
@@ -15204,7 +15205,7 @@ pub fn is_valid_host(host: &str, dev_mode: bool, project_name: &str) -> bool {
 | `{project_name}` | ✗ | ✓ | Exact project name is permitted only as a development `DOMAIN` value |
 | other single-label | ✗ | ✗ | No dot and not the exact project name |
 
-**Note:** DOMAIN and HOSTNAME environment variables MUST pass host validation for the current mode, and an environment value never carries an overlay TLD (`.onion`, `.i2p`, `.exit`): `IsValidHost` accepts those for internal validation only, so the environment loader rejects them before calling it. Invalid values are skipped with ONE warning at startup (`DOMAIN` entries and `HOSTNAME` alike) and detection continues to the next source.
+**Note:** DOMAIN and HOSTNAME environment variables MUST pass host validation for the current mode, and an environment value never carries an overlay TLD (`.onion`, `.i2p`, `.exit`): `IsValidHost` accepts those for internal validation only, so the environment loader rejects them before calling it. The loader cleans every `DOMAIN` entry first ("Normalize on load"); `IsValidHost` itself receives only bare host names. Invalid values are skipped with ONE warning at startup (`DOMAIN` entries and `HOSTNAME` alike) and detection continues to the next source.
 
 ### SSL/Let's Encrypt FQDN Requirements
 
@@ -25329,19 +25330,44 @@ pub fn get_host_from_request(
     get_fqdn(project_name, dev_mode)
 }
 
+/// normalize_domain_entry turns what an operator typed into a bare host name: it drops a leading
+/// http:// or https://, any path, query or fragment, a port and a trailing dot, and lowercases.
+/// It returns None for an entry no host can be made from (another scheme, userinfo).
+pub fn normalize_domain_entry(entry: &str) -> Option<String> {
+    let mut e = entry.trim();
+    if let Some((scheme, rest)) = e.split_once("://") {
+        if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+            return None;
+        }
+        e = rest;
+    }
+    if let Some(i) = e.find(['/', '?', '#']) {
+        e = &e[..i];
+    }
+    if e.contains('@') {
+        return None;
+    }
+    // a port is not part of a host name; an IPv6 literal is rejected later as an IP
+    let host = match e.rsplit_once(':') {
+        Some((h, p)) if !h.contains(':') && p.chars().all(|c| c.is_ascii_digit()) => h,
+        _ => e,
+    };
+    Some(host.trim_end_matches('.').to_lowercase())
+}
+
 /// get_fqdn — use when no request context is available (startup, background tasks).
 /// Returns first domain from DOMAIN env var (comma-separated list supported).
 /// dev_mode is `app_mode::is_app_mode_dev()` (development AND debug mode): it only relaxes host validation.
 pub fn get_fqdn(project_name: &str, dev_mode: bool) -> String {
     // 1. DOMAIN env var (explicit user override, comma-separated)
     if let Ok(domain) = std::env::var("DOMAIN") {
-        for candidate in domain.split(',').map(str::trim) {
+        for candidate in domain.split(',').filter_map(normalize_domain_entry) {
             let lower = candidate.to_lowercase();
             if lower.ends_with(".onion") || lower.ends_with(".i2p") || lower.ends_with(".exit") {
                 continue; // Overlay hosts are app-managed, never DOMAIN values.
             }
-            if is_valid_host(candidate, dev_mode, project_name) {
-                return candidate.to_string();
+            if is_valid_host(&candidate, dev_mode, project_name) {
+                return candidate;
             }
         }
         // The environment loader logs one warning for invalid DOMAIN entries.

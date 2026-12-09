@@ -11,12 +11,12 @@ response.
 |---------|------|---------|
 | Versioned REST API | `/api/{api_version}` | CasVPS resource and administration APIs. |
 | Proxmox compatibility | `/api2/json` | Documented compatibility operations for existing clients. |
-| JSON health | `/api/{api_version}/server/healthz` | Machine-readable public health status. |
+| JSON and text health | `/api/{api_version}/server/healthz`, `/api/{api_version}/server/healthz.txt` | Machine-readable public health as JSON or flat `key: value` text. `Accept: text/plain` also selects text. |
 | API discovery | `/api/autodiscover` | API version and server connection metadata. |
 | Direct aliases | `/api/swagger`, `/api/graphql`, `/api/healthz`, `/api/mcp` | Direct aliases to the current version's canonical handlers; no redirect. |
 | MCP root alias | `/mcp` | Direct alias to `/api/{api_version}/server/mcp`; no redirect. |
 | Swagger UI | `/server/docs/swagger` | Interactive REST API reference. |
-| GraphQL UI | `/server/docs/graphql` | Interactive GraphQL reference where enabled. |
+| GraphQL UI | `/server/docs/graphql` | Interactive GraphQL reference, mounted with the server. |
 | Public health page | `/server/healthz` | Human-readable server status. |
 
 `/api/autodiscover` is intentionally unversioned so a client can learn the
@@ -69,12 +69,13 @@ listed discovery and direct aliases are unversioned.
 | Method | Path | Access | Contract |
 |--------|------|--------|----------|
 | GET | `/api/autodiscover` | Public | Discovery document described above; used before version negotiation. |
-| GET | `/api/{api_version}/server/healthz` | Public | JSON health; supports the documented text representation. Includes release/API version and public cluster health, without secrets or private addresses. |
+| GET | `/api/{api_version}/server/healthz` | Public | JSON health by default; `Accept: text/plain` returns the flat machine-readable text representation. Includes release/API version and public cluster health, without secrets or private addresses. |
+| GET | `/api/{api_version}/server/healthz.txt` | Public | The same health document as flat `key: value` text with `Content-Type: text/plain; charset=utf-8`. |
 | GET | `/api/{api_version}/server/swagger` | Public | OpenAPI JSON document for canonical routes. |
-| GET, POST | `/api/{api_version}/server/graphql` | Public introspection; resolver authorization per operation | GraphQL queries may use GET; mutations use POST. GET never executes a mutation. |
+| GET, POST | `/api/{api_version}/server/graphql` | Public query endpoint | GET and POST execute read-only GraphQL queries. The schema currently has no mutations or subscriptions. |
 | POST | `/api/{api_version}/server/mcp` | Bearer required on every request | Streamable HTTP JSON-RPC, protocol revision `2026-07-28`; `tools/list` is scope-filtered and `tools/call` dispatches through the matching API handler. |
 | GET | `/api/{api_version}/server/help/mcp` | Public | Live MCP connection metadata and the standard non-operator tool list. |
-| GET | `/api/healthz`, `/api/swagger` | Public | Direct aliases to the current API version's health and OpenAPI handlers; no redirect. |
+| GET | `/api/healthz`, `/api/swagger` | Public | Direct aliases to the current API version's health and OpenAPI handlers; no redirect. `/api/healthz` supports `Accept: text/plain`. |
 | GET, POST | `/api/graphql` | Per GraphQL operation | Direct alias to the current version's GraphQL handler; GET queries only. |
 | POST | `/api/mcp`, `/mcp` | Bearer required on every request | Direct aliases to the current version's MCP handler; no redirect. |
 | GET | `/api/{api_version}/server/about` | Public | Localized about content as JSON: `title`, `content`, `format`; content comes from the configured language entry or the IDEA-derived built-in Markdown. |
@@ -166,9 +167,53 @@ states otherwise. Common API families include `/system`, `/logs`, `/users`,
 `/tokens`, `/nodes`, `/domains`, `/ssl`, `/metrics`, `/monitoring`, `/backup`,
 `/scheduler`, `/email`, `/pages`, `/network/tor`, `/web`, and
 `/security/auth/{oidc,ldap,saml}`. Feature-gated provider routes appear in the
-router and OpenAPI document only while the matching provider is enabled. Full
-request schemas and conditional mount rules are served by the server's
-OpenAPI document.
+router and OpenAPI document only while the matching provider is enabled. The
+served OpenAPI document includes catalog metadata for the principal VM,
+container, network, storage, monitoring, authentication, user-token, and
+administrator resource routes, plus the Proxmox compatibility endpoints.
+Catalogued operations have generated identifiers, declared path parameters,
+an access requirement, and common status responses. The document is still
+incomplete: it does not yet cover every mounted route, and most operations
+still need handler-specific request and response schemas.
+
+## OpenAPI and GraphQL
+
+The OpenAPI JSON document is served at
+`/api/{api_version}/server/swagger`; `/api/swagger` is its direct alias. The
+interactive viewer is `/server/docs/swagger`.
+
+The committed JSON snapshot is generated from the utoipa annotations and the
+shared route catalog in `src/swagger/`. Each build writes a candidate under
+`$PROJECT_TMP_DIR/runs/{run-id}/generated-api/` and fails if it differs from
+the committed snapshot. Runtime serves the embedded snapshot and adds
+configuration-dependent route metadata. The document describes primary
+workload, user token, selected administration, and Proxmox compatibility
+operations. Its generic responses cover common HTTP outcomes only; consult
+the route inventory above for endpoint-specific request and response
+behavior. Full generated schema parity is not yet available.
+
+The GraphQL endpoint is served at `/api/{api_version}/server/graphql`, with
+`/api/graphql` as a direct alias. The interactive GraphiQL page is
+`/server/docs/graphql`. GraphQL is query-only. Its current public query fields
+are:
+
+| Field | Description |
+|-------|-------------|
+| `apiInfo` | Public API discovery information. |
+| `health` | Public health document. |
+| `status` | Public runtime status. |
+| `about(lang)` | Localized public about content. |
+| `help(lang)` | Localized public help content. |
+| `terms(lang)` | Localized public terms content. |
+| `dpo` | Public data-protection contact. |
+| `securityPolicy` | Public disclosure policy. |
+| `securityThanks` | Public researcher acknowledgments. |
+| `mcpHelp` | Public MCP endpoint and tool metadata. |
+| `ldapProviders` | Enabled LDAP login choices; present when LDAP is enabled. |
+
+These fields describe the current schema. Mapping every eligible public REST
+read to a GraphQL field and completing generated OpenAPI coverage remain
+unfinished.
 
 ## CasVPS route inventory
 
@@ -366,7 +411,7 @@ are mounted only when that provider is enabled.
 | GET | `/api/{api_version}/orgs/{slug}/settings` | Organization role; feature enabled | Get org settings. |
 | JSON | `/api/{api_version}/*` | Bearer token with route permission | JSON. |
 | JSON | `/api/{api_version}/jokes/random` | Bearer token with route permission | Text. |
-| JSON | `/api/{api_version}/server/healthz` | Public | Text. |
+| Text | `/api/{api_version}/server/healthz.txt` | Public | Flat `key: value` health fields; the JSON route also negotiates this format with `Accept: text/plain`. |
 | JSON | `/api/{api_version}/users/{username}` | Authenticated user | Text. |
 | GET | `/api/{api_version}/server/metrics[/{service}]` | Bearer token with route permission | Same per-service token. |
 | GET | `/api/metrics[/{service}]` | Bearer token with route permission | Same per-service token. |

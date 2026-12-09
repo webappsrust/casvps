@@ -113,8 +113,8 @@ Every POST below is a plain `application/x-www-form-urlencoded` HTML form protec
 | GET | `/server/security/policy` | Public disclosure policy with scope, exclusions, coordinated disclosure, and safe-harbor terms | None | `GET /api/{api_version}/server/security/policy` |
 | GET | `/server/security/thanks` | Public acknowledgments for visible opted-in researchers, newest first | None | `GET /api/{api_version}/server/security/thanks` |
 | GET | `/server/{admin_path}/security/policy` | Read and edit the public disclosure policy Markdown | None | `GET /api/{api_version}/server/{admin_path}/security/policy` |
-| POST | `/server/{admin_path}/security/policy` | Save the public disclosure policy Markdown | `policy` (plain Markdown, 1–20,000 characters) | `PATCH /api/{api_version}/server/{admin_path}/security/policy` |
-| POST | `/server/{admin_path}/security/policy` | Restore the built-in disclosure policy | `action=reset` | `POST /api/{api_version}/server/{admin_path}/security/policy/reset` |
+| POST | `/server/{admin_path}/security/policy` | Save the public disclosure policy Markdown | `policy` (Markdown, at most 65,536 bytes) | `PUT /api/{api_version}/server/{admin_path}/security/policy` |
+| POST | `/server/{admin_path}/security/policy/reset` | Restore the built-in disclosure policy | None | `DELETE /api/{api_version}/server/{admin_path}/security/policy` |
 | GET | `/server/contact` | Noindex report chooser or one type-specific form; valid `security_id` selects the security-report form, while `type` selects `abuse`, `dmca`, or `privacy` | Query `security_id` or `type` | `GET /api/{api_version}/server/contact` |
 | POST | `/server/contact` | Validate and review the selected report, then confirm or edit it; submissions use the API's signed two-step flow and origin check | Type-specific fields from the contact descriptor, CAPTCHA proof, `website`, `form_token`; confirm repeats fields with `step=confirm`, `review_token`, `confirmed=true`; edit uses `step=edit` | `POST /api/{api_version}/server/contact` |
 | GET | `/server/docs/swagger` | API reference | None | N/A |

@@ -14,7 +14,6 @@ Release assets are published for these client platforms:
 | macOS x86_64 | `casvps-cli-darwin-amd64` |
 | macOS Apple Silicon | `casvps-cli-darwin-arm64` |
 | Windows x86_64 | `casvps-cli-windows-amd64.exe` |
-| Windows ARM64 | `casvps-cli-windows-arm64.exe` |
 | FreeBSD x86_64 | `casvps-cli-freebsd-amd64` |
 
 Download the matching asset from [CasVPS Releases](https://github.com/webappsrust/casvps/releases). The release also includes checksums; verify the downloaded binary before installing it. The [installation guide](installation.md#companion-cli) covers first-run setup.

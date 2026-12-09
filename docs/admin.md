@@ -7,6 +7,11 @@ an admin page go to `/server/auth/login`. Admin pages use an admin session;
 mutating forms are ordinary URL-encoded POSTs protected by CSRF and return
 `303` to the owning page. JavaScript is not required.
 
+The admin path is a single segment with 2–32 lowercase letters, digits, or
+internal hyphens. Leading and trailing hyphens and reserved route names are
+rejected. Invalid values loaded from configuration fall back to
+`administration`.
+
 ## Dashboard and page map
 
 | Page | Purpose |

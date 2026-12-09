@@ -149,7 +149,7 @@ and configuration output.
 
 | Section | Keys and behavior |
 |---------|-------------------|
-| Server and listener | `server.name`, `server.description`, `server.fqdn`, `server.address`, `server.port`, `server.baseurl`, `server.admin_path`, `server.mode`, `server.api_version`, `server.timeout`, `server.pidfile`, and `server.daemonize`. `PORT` overrides the configured port. Listener and process binding changes require restart. |
+| Server and listener | `server.name`, `server.description`, `server.fqdn`, `server.address`, `server.port`, `server.baseurl`, `server.admin_path`, `server.mode`, `server.api_version`, `server.timeout`, `server.pidfile`, and `server.daemonize`. `server.admin_path` is one URL segment of 2–32 lowercase letters, digits, or internal hyphens; reserved route names are rejected, and invalid loaded values fall back to `administration`. `PORT` overrides the configured port. Listener and process binding changes require restart. |
 | Paths | `server.config_dir`, `server.data_dir`, `server.cache_dir`, `server.log_dir`, `server.backup_dir`, and `server.ssl.dir`; command-line directory overrides and matching environment variables take precedence. Paths are normalized and traversal is rejected. |
 | Database and cache | `server.database.driver`, `url`, `host`, `port`, `name`, `username`, `password`, and TLS options; `server.cache.driver`, connection, credentials, and database options. A rejected database connection enters maintenance mode. Credentials belong in `secrets.yml` or a secret manager. |
 | Limits and timeouts | `server.limits.max_body_size`, `max_active_requests`, `read_timeout`, `write_timeout`, and `idle_timeout`; defaults are selected by the server and CPU capacity. Invalid settings fall through to defaults. |

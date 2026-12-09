@@ -59,7 +59,7 @@ routes; native API bearer rules do not replace the emulated protocol contract.
 | `GET /api/autodiscover` | Unversioned discovery envelope with project/version, API version, public origins, supported CLI binaries and checksums, minimum CLI version, and opted-in Tor/I2P addresses. It does not publish the server configuration schema. |
 | `GET /api/{api_version}/server/healthz` | Health information, including cluster primary and node URLs used by the CLI for failover. |
 | `/server/docs/swagger` | Interactive OpenAPI documentation. |
-| `/server/docs/graphql` | GraphQL documentation when the GraphQL endpoint is built and mounted. |
+| `/server/docs/graphql` | Interactive GraphiQL page mounted with the server. |
 | `/server/help/mcp` | Server-rendered MCP connection guide. Its endpoint, aliases, and standard read-scope tool list are generated from the live API metadata; its project section comes from `server.pages.help.mcp`. |
 | `/api/{api_version}/server/help/mcp` | JSON form of the MCP help metadata, including the request-resolved endpoint and aliases, Bearer scheme, live tool list, and configured project Markdown. |
 | `/api/{api_version}/server/mcp` | Streamable HTTP MCP endpoint. Send a Bearer token and the required `MCP-Protocol-Version` and `Mcp-Method` headers on each JSON-RPC request. The direct aliases are `/api/mcp` and `/mcp`. |

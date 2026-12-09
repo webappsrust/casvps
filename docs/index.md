@@ -42,7 +42,7 @@ are supported as guests where licensing and platform requirements permit.
   and external services.
 - [Development](development.md) — containerized builds, checks, and
   contribution workflow.
-- [Translation](translation.md) — translation format, workflow, glossary,
+- [Translating](translating.md) — translation format, workflow, glossary,
   review, and credits.
 
 ## Runtime references
@@ -55,4 +55,4 @@ the ReadTheDocs host. Use the deployment's server address to open them.
 
 - [Source repository](https://github.com/webappsrust/casvps)
 - [GitHub Releases](https://github.com/webappsrust/casvps/releases)
-- [License](../LICENSE.md)
+- [License](https://github.com/webappsrust/casvps/blob/main/LICENSE.md)

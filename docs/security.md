@@ -72,8 +72,11 @@ encrypt that acknowledgment.
 The canonical file is `GET /.well-known/security.txt` with media type
 `text/plain; charset=utf-8`. It includes the required `Contact`, `Expires`,
 and `Policy` fields. Contact entries are ordered: repository private
-vulnerability reporting URL when configured, the instance report form, then
-the optional security email. The report form's `security_id` rotates every
+vulnerability reporting URL, the instance report form, then the optional
+security email. `web.security.report_url` takes precedence; when it is unset
+or invalid and the package repository is on GitHub, the URL defaults to that
+repository's private vulnerability reporting page. The report form's
+`security_id` rotates every
 48 hours; the current and previous windows are accepted. The identifier is
 never logged or returned outside the intended form flow.
 

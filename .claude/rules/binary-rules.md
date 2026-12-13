@@ -12,7 +12,7 @@
 
 - Implement the required server and `casvps-cli` binaries with the specified metadata and command behavior.
 - Keep `--help`, `--version`, configuration flags, maintenance commands, and docs synchronized.
-- Build and publish client artifacts for all seven required target triples; server runtime remains Linux-only under SPEC.md.
+- Build and publish client artifacts for all six required target triples; server runtime remains Linux-only under SPEC.md.
 
 ## Key rules
 

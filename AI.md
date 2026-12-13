@@ -27087,7 +27087,7 @@ let router = Router::new()
 
 **Custom Domain + Vanity URL (PART 36):**
 
-When custom domains are enabled, the vanity URL becomes the root:
+When the project implements custom domains (PART 36), the vanity URL becomes the root:
 
 | Setup | URL | Shows |
 |-------|-----|-------|

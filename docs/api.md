@@ -220,6 +220,10 @@ unfinished.
 The table below lists the project API contract, including authentication,
 operation purpose, and request/response summary.
 
+Workspace image, workspace read, and registry-management routes are documented
+in the [developer workspace reference](workspaces.md), which tracks their
+current mounted methods and behavior.
+
 | Method | Path | Auth | Purpose | Request / response summary |
 |--------|------|------|---------|----------------------------|
 | GET | /api/{api_version}/server/{admin_path}/system/status | Server administrator | Read host and workload summary. | No body; returns version, uptime, node/workload counts, resource use, network state, and up to 100 open recovery incidents (`incident_id`, `error_kind`, optional `subject_id`, `status`, first/last seen, attempt count, outcome, and sanitized operator message). |

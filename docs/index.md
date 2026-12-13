@@ -35,6 +35,8 @@ are supported as guests where licensing and platform requirements permit.
   variables, cluster behavior, and settings.
 - [CLI](cli.md) — commands, TUI/GUI setup, authentication, and updates.
 - [API reference](api.md) — CasVPS REST routes and Proxmox compatibility.
+- [Developer workspaces](workspaces.md) — workspace image catalog and
+  currently available API operations.
 - [Administrator guide](admin.md) — administration pages and operations.
 - [Security](security.md) — authentication, security reporting, public
   endpoints, and the well-known namespace.

@@ -17,6 +17,7 @@ run them.
 - Manage VM snapshots, guest images, virtual networks, storage, and backups.
 - Review host, cluster, workload, security, and service health.
 - Operate multiple virtualization hosts and manage workload placement.
+- Review the developer workspace image catalog and registry sources.
 - Use the browser interface, versioned API, or companion `casvps-cli` client.
 - Connect optional identity providers and operational integrations.
 
@@ -93,6 +94,7 @@ route families and authentication model.
 ## Other
 
 - [Installation and deployment](docs/installation.md)
+- [Developer workspace catalog](docs/workspaces.md)
 - [Security guidance](docs/security.md)
 - [Integrations](docs/integrations.md)
 - [Translations](docs/translating.md)

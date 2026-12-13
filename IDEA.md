@@ -26,6 +26,7 @@ The product scope includes:
 
 - Create, inspect, configure, start, stop, restart, and remove virtual machines and containers.
 - Manage VM snapshots, migration, images and installation media, and guest lifecycle settings.
+- Offer built-in developer workspaces from supported prebuilt Kasm, Coder, Ona/Gitpod, and administrator-approved OCI images, using CasVPS workload ownership, resource limits, lifecycle controls, and browser consoles.
 - Organize storage pools and volumes; schedule, retain, and restore backups.
 - Create and manage virtual networks, address allocations, and network services used by virtualized workloads, including the network services needed for PXE-based guest installation.
 - View host, node, VM, container, storage, and network health and metrics; configure alerts and service checks.
@@ -38,9 +39,21 @@ The product scope includes:
 - Provide a browser-based management experience and an API suitable for automation. Preserve the documented Proxmox VE API compatibility surface for clients that rely on it.
 - Provide operational support information, event and audit history, and recovery actions that help administrators diagnose and recover from failures.
 
-CasVPS is a virtualization management product. It does not promise that every optional enterprise integration or compliance profile is enabled in every deployment. It does not provide public cloud hosting, a general-purpose application marketplace, or a managed service operated on behalf of customers.
+CasVPS is a virtualization management product. It does not promise that every optional enterprise integration or compliance profile is enabled in every deployment. It does not provide public cloud hosting, a general-purpose application marketplace, or a managed service operated on behalf of customers. Its developer-workspace catalog is a focused selection of prebuilt development images, not a general application marketplace or a compatibility layer for the Kasm, Coder, or Ona/Gitpod platforms.
 
 The CasVPS server runs on Linux virtualization hosts only. Windows and macOS are guest operating systems where licensing and platform requirements permit; they are not supported server hosts.
+
+### Developer workspaces
+
+A developer workspace is a user-owned, persistent container workload launched from a prebuilt OCI image. It uses the existing Docker or Incus container backends, resource allocation, storage, host placement, authorization, lifecycle, and audit behavior. It is managed directly by CasVPS and does not require a Kasm, Coder, Ona, or Gitpod control plane.
+
+The built-in image catalog includes Kasm's official workspace registry, administrator-added third-party Kasm registries, the published Coder example images, and published Gitpod/Ona development images. Administrators may also approve public OCI image references from other registries. Catalog entries expose the image's supported architecture, immutable resolved digest, console mode, and required console port. The selected image runs as a container image; it is not converted into a QEMU disk image. Existing VM images and their SPICE/VNC consoles remain available through the VM workflow.
+
+The catalog imports Kasm registry metadata and image references. Kasm `run_config` and `exec_config` are untrusted image configuration: an administrator must review and approve an entry before users can launch it. CasVPS rejects host networking, privileged mode, host filesystem mounts, device access, and added host capabilities. Other supported image options are translated to the existing container configuration; raw host commands are never run by the CasVPS server or agent.
+
+Workspace consoles open through the CasVPS browser session and are authorized against the workspace owner. The console supports KasmVNC for compatible Kasm desktop images, a browser terminal attached to the selected container, and an administrator-declared HTTP/WebSocket IDE port. KasmVNC uses its own browser protocol and is not treated as standard RFB/VNC. A catalog image without a supported console mode can be launched only when an administrator assigns a supported mode and port; CasVPS does not assume that every development image provides a graphical desktop or IDE.
+
+The catalog supplies ready-made images only. CasVPS does not build Dockerfiles, execute repository lifecycle hooks, clone repositories automatically, run Coder Terraform templates, or implement external platform APIs. Users can use the tools included in a workspace image from its terminal or IDE. Registry and image updates affect new workspaces; an existing workspace remains pinned to its selected image digest until the user recreates it.
 
 ### Agent
 
@@ -52,14 +65,17 @@ Server-to-agent instruction types use AI.md's signed, declarative envelope. The 
 |------|-------------|--------|
 | `host_metrics` | `{"interval_seconds": integer}`; 15–300 inclusive | Set the agent's host-metric collection interval. |
 | `workload_lifecycle` | `{"kind":"vm"|"container","id":"UUID","action":"start"|"stop"|"restart"}` | Perform one lifecycle operation on the identified workload assigned to this host. |
+| `workspace_create` | `{"workspace_id":"UUID","image_id":"UUID","image_ref":"registry/repository@sha256:<64 lowercase hex>","runtime":"docker"|"incus","cpus":integer,"memory_mb":integer,"disk_gb":integer,"console_mode":"kasmvnc"|"vnc"|"web"|"terminal"|"none","console_port":integer|null}` | Create the assigned user's workspace from the server-approved, digest-pinned OCI image using the selected container runtime, bounded resources, and approved console descriptor. |
+| `workspace_delete` | `{"workspace_id":"UUID"}` | Remove the named workspace container and its writable data layer after the server has confirmed the typed deletion. |
+| `workspace_console` | `{"workspace_id":"UUID","session_id":"UUID","action":"open"|"close","mode":"kasmvnc"|"vnc"|"terminal"|"web","port":integer|null}` | Open or close the authorized console stream for the assigned workspace through the server-managed session proxy. |
 
-No other instruction type or body field is accepted. The agent never accepts create, update, delete, storage, network, migration, arbitrary file, or shell operations over this channel. A workload ID must belong to the receiving host; an unknown or foreign workload is rejected and audited without an operation.
+No other instruction type or body field is accepted. The agent never accepts arbitrary create, update, storage, network, migration, filesystem, or host-shell operations over this channel. Workspace instructions are limited to approved images, the assigned workspace ID, the selected Docker or Incus runtime, bounded resources, and the declared console mode. A workload ID must belong to the receiving host; an unknown or foreign workload is rejected and audited without an operation.
 
 `agent_privileges: root`. The host agent needs root privileges to inspect host resources and control the hypervisor, virtual machines, containers, storage, and host networking. The agent performs its startup identity, directory, configuration, and listener checks first, then retains root only for those declared host-management operations.
 
 ### Security decisions & exceptions
 
-- The host agent retains root privileges after startup so it can collect host metrics and perform only the `workload_lifecycle` operations defined in the Agent section. Its authenticated instruction channel accepts only the declared signed instruction types and bodies; it does not expose a remote shell or accept arbitrary commands.
+- The host agent retains root privileges after startup so it can collect host metrics and perform only the declared `workload_lifecycle`, `workspace_create`, `workspace_delete`, and `workspace_console` operations. Workspace creation calls the selected container runtime with the validated image and resource fields; it never runs registry-supplied host commands. Its authenticated instruction channel accepts only the declared signed instruction types and bodies and never exposes a host shell.
 
 #### Network protocol behavior
 
@@ -77,6 +93,8 @@ Compose production and development files publish DNS UDP/TCP 53, DoT TCP 853, DH
 |------|-------|---------|-----------------------|
 | /vms | Virtual machines | View and operate virtual machines available to the caller. | VM inventory, configuration, lifecycle state, snapshots, and migration status. |
 | /containers | Containers | View and operate containers available to the caller. | Container inventory, configuration, and lifecycle state. |
+| /workspaces | Developer workspaces | Browse approved developer images, create and manage owned workspaces, and open their supported browser console. | Approved image metadata and digest, owned workspace status, resource allocation, and console availability. |
+| /server/{admin_path}/workspace-registries | Workspace image sources | Let administrators review the official and third-party Kasm registries, add or remove third-party Kasm feeds, refresh catalog metadata, and approve image entries. | Registry URL and refresh state; image metadata, architecture, digest, console mode, review state, and approval. |
 | /server/{admin_path}/networks | Networks | Let administrators inspect and manage virtual networks. | Network configuration, address ranges, and attached workloads. |
 | /storage | Storage | Let users manage authorized volumes and let administrators manage pools and backups. | Authorized volumes, pools, backups, restore points, and retention status. |
 | /server/{admin_path}/monitoring | Monitoring | Let administrators review health and monitoring information and manage alerts. | Host and node metrics, workload status, service checks, and alerts. |
@@ -172,6 +190,17 @@ Every POST below is a plain `application/x-www-form-urlencoded` HTML form protec
 | GET | `/users/tokens` | Current user's API token list | None | `GET /api/{api_version}/users/tokens` |
 | GET | `/vms` | Visible virtual machines and workload forms | None | `GET /api/{api_version}/vms` |
 | GET | `/containers` | Visible containers and workload forms | None | `GET /api/{api_version}/containers` |
+| GET | `/workspaces` | Approved developer images and the caller's workspaces | None | `GET /api/{api_version}/workspace-images` and `GET /api/{api_version}/workspaces` |
+| POST | `/workspaces` | Create a workspace from an approved image | `image_id`, `name`, `runtime` (`docker` or `incus`), `cpus`, `memory_mb`, `disk_gb`, optional `host_id` | `POST /api/{api_version}/workspaces` |
+| POST | `/workspaces/{workspace_id}/operations` | Start, stop, or restart an owned workspace | `action` (`start`, `stop`, or `restart`) | `POST /api/{api_version}/workspaces/{workspace_id}/operations` |
+| POST | `/workspaces/{workspace_id}/console` | Open the workspace's declared console mode | `mode` is selected from the image's approved console descriptor; the server issues a short-lived session ticket | `POST /api/{api_version}/workspaces/{workspace_id}/console-sessions` |
+| GET | `/workspaces/{workspace_id}/console` | Browser WebSocket console session | One-time session ticket; workspace ownership is checked again at upgrade | `GET /api/{api_version}/workspaces/{workspace_id}/console` |
+| POST | `/workspaces/{workspace_id}/delete` | Delete an owned workspace and its data | `confirm` (workspace name, typed) | `DELETE /api/{api_version}/workspaces/{workspace_id}` |
+| GET | `/server/{admin_path}/workspace-registries` | Review and manage Kasm registry feeds and approved workspace images | None | `GET /api/{api_version}/server/{admin_path}/workspace-registries` |
+| POST | `/server/{admin_path}/workspace-registries` | Add a third-party Kasm registry feed | `name`, `url` (HTTPS) | `POST /api/{api_version}/server/{admin_path}/workspace-registries` |
+| POST | `/server/{admin_path}/workspace-registries/refresh` | Refresh registry metadata and image digests | `registry_id` or `all=true` | `POST /api/{api_version}/server/{admin_path}/workspace-registries/refresh` |
+| POST | `/server/{admin_path}/workspace-registries/approve` | Approve a reviewed image entry for user launch | `image_id`, `approved` | `PATCH /api/{api_version}/server/{admin_path}/workspace-images/{image_id}` |
+| POST | `/server/{admin_path}/workspace-registries/delete` | Remove a third-party registry source | `registry_id`, `confirm` (registry name, typed) | `DELETE /api/{api_version}/server/{admin_path}/workspace-registries/{registry_id}` |
 | GET | `/storage` | Visible storage resources and forms | None | `GET /api/{api_version}/storage` |
 | GET | `/server/{admin_path}` | Admin dashboard | None | `GET /api/{api_version}/server/{admin_path}/system/status` |
 | GET | `/server/{admin_path}/system` | Server health and status | None | `GET /api/{api_version}/server/{admin_path}/system/status` |
@@ -360,6 +389,7 @@ Every POST below is a plain `application/x-www-form-urlencoded` HTML form protec
 
 - **Server administrator:** configures and operates the CasVPS installation, hosts, cluster, security settings, and all managed resources.
 - **Resource user:** uses resources assigned to them and may perform permitted lifecycle and configuration actions on those resources. They must not gain access to another user's resources or host-wide administrative controls.
+- **Workspace user:** a resource user may browse approved images and create, inspect, operate, and open a console only for workspaces they own. An administrator may manage all workspaces and approve catalog entries.
 - **Automation client:** acts within the permissions granted to its credential and is intended for API-based administration or resource operations.
 
 Administrative actions and resource access must be attributable to the responsible human or automation identity. The product must keep host-wide control distinct from permissions over an individual user's workloads.
@@ -370,14 +400,16 @@ The product's core entities and relationships are:
 
 - **Hosts and cluster nodes:** each node has an identity, availability, capacity, health, and cluster membership. A workload may be placed on a node; a cluster groups nodes and reports their combined resources and status.
 - **Virtual machines and containers:** each workload has a name, type, guest configuration, lifecycle state, assigned resources, owner, and placement. A workload may be associated with storage, networks, images, snapshots, backups, and operational events.
+- **Workspace images and developer workspaces:** an image records its source, immutable OCI digest, supported architectures, display metadata, approval state, and declared console mode/port. A workspace records its owner, image, digest, container workload, host placement, resource allocation, persistent writable container filesystem, lifecycle state, and console sessions. Workspaces are CasVPS-owned container workloads, not remote Kasm/Coder/Ona accounts.
 - **Storage and backups:** pools contain or provide volumes; workloads may use volumes; snapshots belong to workloads; backup jobs select workloads or storage sources and produce restore points with retention information.
 - **Networks and addresses:** virtual networks have network configuration and address ranges; addresses are allocated to workloads or other managed resources.
 - **Operating system media and templates:** each catalog item has a source, version, architecture, availability, and local inventory state; workloads may be created from selected media or templates.
+- **Workspace registries:** each Kasm feed has an immutable ID, display name, HTTPS source URL, enabled state, and last refresh result. Built-in Coder and Gitpod/Ona image references and administrator-approved generic OCI entries share the workspace image catalog.
 - **Monitoring and operations:** metrics and service checks describe hosts, nodes, workloads, storage, and networks; alerts refer to monitored conditions; scheduled work, events, and audit records describe operations and their outcomes.
 - **Security and compliance state:** certificates, security findings, policy settings, and compliance results belong to the installation or a managed node.
 - **Identity and access information:** administrator and resource-user identities have roles and permissions; API credentials belong to an identity and may carry scopes and expiry metadata.
 
-Host configuration, network topology, guest inventories, credentials, certificates, and security findings are sensitive operational data. VM and container contents may contain customer or personal data and must be treated as untrusted workload data. Logs and monitoring data can reveal infrastructure details and user activity.
+Host configuration, network topology, guest inventories, workspace image sources, console sessions, credentials, certificates, and security findings are sensitive operational data. VM and container contents may contain customer or personal data and must be treated as untrusted workload data. Logs and monitoring data can reveal infrastructure details and user activity.
 
 ### User flows
 
@@ -387,11 +419,18 @@ Host configuration, network topology, guest inventories, credentials, certificat
 4. An administrator creates snapshots or backup schedules and restores a workload when recovery is needed.
 5. For a multi-node installation, an administrator joins hosts to a cluster, reviews placement and node health, and migrates or recovers workloads as required.
 6. An automation client uses the API to perform the same authorized resource and operations tasks without relying on browser interaction.
+7. A resource user chooses an approved developer image, selects a supported host runtime and resource allocation, and creates a persistent workspace. The user opens the image's supported browser console, works in its desktop, IDE, or terminal, then stops and resumes the workspace without losing its writable container data.
+8. An administrator adds or refreshes a third-party Kasm registry, reviews the imported metadata and runtime settings, and approves only entries whose image and console behavior are acceptable.
 
 ### Business rules & constraints
 
 - A workload's owner and permissions determine who may inspect or change it; resource users cannot administer the host or access another user's workloads.
 - VM and container operations must account for available host capacity and the workload's current lifecycle state.
+- A developer workspace is created only from an enabled, administrator-approved image entry and the exact OCI digest recorded for that entry. OCI images use Docker or Incus; VM disk and installer images remain in the existing VM creation flow and are not converted from OCI layers.
+- Workspace CPU, memory, disk, host placement, network, ownership, and lifecycle authorization use the existing workload rules. Workspace data persists in the container's writable layer across stop/start and remains separate from the immutable source image. Deleting a workspace removes the container and writable data layer after the user types its name.
+- A console is available only when its approved image descriptor declares a supported mode and target port, or the runtime supports a workspace terminal. VM SPICE/VNC remains the VM console path. KasmVNC, standard VNC, browser IDE/HTTP, and terminal sessions use protocol-specific adapters behind the authenticated CasVPS console route.
+- Registry refresh changes catalog metadata for future workspaces only. Existing workspaces remain pinned to their image digest. A refresh failure leaves the previous valid catalog intact and reports the failure.
+- CasVPS does not execute Dockerfile builds, `devcontainer.json` build steps or lifecycle hooks, Coder Terraform, or third-party platform agent instructions. Coder and Ona/Gitpod images are usable as OCI images under CasVPS's own container and console behavior.
 - Destructive operations such as deleting workloads, storage, snapshots, or backups must not silently affect unrelated resources.
 - Backup and restore workflows must preserve the workload data needed for recovery and make the selected restore point clear to the administrator.
 - Cluster operations must account for node availability and workload placement; a failed node must not be represented as healthy.
@@ -405,6 +444,8 @@ Host configuration, network topology, guest inventories, credentials, certificat
 - Network requests, uploaded media, templates, imported images, and data returned by external services are untrusted inputs. They may be malformed, oversized, malicious, stale, or crafted to exhaust host resources.
 - Cluster peers are trusted only as configured members. A compromised or unreachable peer must not silently authorize administrative changes, report false health, or corrupt unrelated workload state.
 - Public ISO and operating-system image sources, update release services, security-data publishers, and remote backup destinations are external dependencies. Their content is not trusted solely because it came from a listed or popular source. An unavailable or invalid source must not be treated as proof that an update, image, backup, or security feed is valid.
+- Kasm workspace registries and OCI registries are untrusted external sources. Registry URLs are administrator supplied, fetched through SSRF-safe egress validation, and never used as filesystem paths. Imported configuration and image contents are untrusted executable inputs; only reviewed catalog entries can be launched.
+- Workspace console targets are derived from the owned workspace, selected host, and approved image descriptor. Callers cannot provide a URL, host, address, or arbitrary port to the console proxy.
 - LDAP, OIDC, and SAML identity providers may be used for enterprise authentication when enabled. They are authoritative only for the identity assertions they provide; their availability or compromise must not grant host-wide rights beyond the CasVPS role and permissions assigned to that identity.
 - Proxmox-compatible clients are external callers and receive only the documented compatibility operations under the permissions granted to their credentials.
 
@@ -420,6 +461,8 @@ Host configuration, network topology, guest inventories, credentials, certificat
 - Object-ID substitution and malformed requests must not cross workload, storage, or tenant boundaries or trigger actions against unrelated resources.
 - Malicious guests must not reach host control or other guests; guest compromise is treated as a possible event, not as proof that the host remains trustworthy.
 - Malicious or oversized uploads, imported images, and API requests must not be allowed to execute as trusted host content or exhaust resources without bounds.
+- A malicious workspace image, Kasm run/exec configuration, or console endpoint must not gain host privileges, access host paths or devices, bypass workspace ownership, or reach another workload through the console broker.
+- A forged, replayed, expired, or cross-workspace console ticket must not open a console. Console tickets are short lived, single use, same-origin, and scoped to one authenticated owner and workspace.
 - Forged, replayed, or malicious cluster messages must not authorize membership or workload changes. Loss of a peer must be visible as degraded or unavailable state rather than healthy state.
 - Tampered, incomplete, or unavailable backup sources must not be represented as verified recovery points. Recovery must make the chosen source and affected workload clear.
 - Unauthorized changes or tampering attempts must not be silently erased from the operational record.
@@ -428,6 +471,7 @@ Host configuration, network topology, guest inventories, credentials, certificat
 ### Security decisions & exceptions
 
 - CasVPS intentionally manages host-level virtualization, networking, storage, and security functions. This powerful control is the product's purpose and is reserved for server administrators; resource users receive only workload-scoped access.
+- Developer image execution is intentionally enabled for approved OCI images inside the existing container isolation boundary. Kasm's remote-control plane is not installed or required; its registry metadata and KasmVNC console protocol are consumed by CasVPS. Elevated host settings in imported Kasm configuration are rejected, and user consoles are proxied through CasVPS rather than exposing container ports directly.
 - The project intentionally includes a Proxmox VE compatibility API for interoperability. Compatibility is limited to the documented surface; it does not promise complete behavioral parity with Proxmox VE.
 - The product may retrieve operating-system media, update metadata, security data, and backups from external sources because these are part of its management and recovery workflows. Those sources remain untrusted inputs, and their failure must be surfaced rather than silently accepted.
 - Enterprise identity providers are an optional integration. An external identity assertion does not itself grant CasVPS administrative privileges; CasVPS permissions remain authoritative.
@@ -457,6 +501,10 @@ Host configuration, network topology, guest inventories, credentials, certificat
       - `label`: Containers
       - `description`: Create and manage container workloads.
       - `url`: `/containers`
+    - `id`: `workspaces`
+      - `label`: Developer workspaces
+      - `description`: Launch and open consoles for approved developer images.
+      - `url`: `/workspaces`
     - `id`: `storage`
       - `label`: Storage
       - `description`: Review and manage host storage.
@@ -519,6 +567,21 @@ These are the project-defined API operations for CasVPS. The template's own auth
 | PUT | /api/{api_version}/containers/{container_id} | Authorized resource user or administrator | Update permitted container settings. | Container ID and changed settings; returns updated summary. |
 | DELETE | /api/{api_version}/containers/{container_id} | Authorized resource user or administrator | Delete a container. | Container ID; returns operation result. |
 | POST | /api/{api_version}/container-operations | Authorized resource user or administrator | Request a container lifecycle operation. | Container ID and action (start, stop, or restart); returns operation summary and resulting state. |
+| GET | /api/{api_version}/workspace-images | Authenticated resource user or administrator | List enabled, approved workspace images. | Optional source, architecture, and text filters; returns image ID, display metadata, digest, runtime, console mode, and approval state. |
+| GET | /api/{api_version}/workspace-images/{image_id} | Authenticated resource user or administrator | Read one approved workspace image. | Image ID; returns its source, digest, architectures, runtime requirements, and console descriptor. |
+| GET | /api/{api_version}/workspaces | Authorized resource user or administrator | List visible developer workspaces. | Optional owner, host, runtime, and state filters; resource users receive only their own workspaces. |
+| POST | /api/{api_version}/workspaces | Authorized user or administrator | Create a developer workspace. | Approved `image_id`, name, runtime (`docker` or `incus`), CPU, memory, disk, and optional host ID; returns workspace and provisioning state. |
+| GET | /api/{api_version}/workspaces/{workspace_id} | Authorized resource user or administrator | Read a workspace. | Workspace ID; returns image digest, owner, host, resources, state, and console availability. |
+| POST | /api/{api_version}/workspaces/{workspace_id}/operations | Authorized resource user or administrator | Start, stop, or restart an owned workspace. | Workspace ID and action (`start`, `stop`, or `restart`); returns operation state. |
+| DELETE | /api/{api_version}/workspaces/{workspace_id} | Authorized resource user or administrator | Delete an owned workspace and its writable data layer. | Typed workspace name; returns deletion operation state. |
+| POST | /api/{api_version}/workspaces/{workspace_id}/console-sessions | Authorized resource user or administrator | Create a short-lived console session. | Workspace ID and declared console mode; returns one-use session metadata. |
+| GET | /api/{api_version}/workspaces/{workspace_id}/console | One-use console session ticket and authenticated browser session | Upgrade to the workspace console WebSocket. | Workspace ID and ticket; the server rechecks ownership, origin, expiry, and single use before proxying. |
+| GET | /api/{api_version}/server/{admin_path}/workspace-registries | Server administrator | List Kasm registry sources and refresh state. | No body; returns registry metadata and last refresh results. |
+| POST | /api/{api_version}/server/{admin_path}/workspace-registries | Server administrator | Add a third-party Kasm workspace registry. | Name and HTTPS feed URL; returns the registry summary. |
+| PUT | /api/{api_version}/server/{admin_path}/workspace-registries/{registry_id} | Server administrator | Enable, disable, or rename a third-party registry. | Registry ID and changed name/enabled state; returns updated summary. |
+| POST | /api/{api_version}/server/{admin_path}/workspace-registries/refresh | Server administrator | Refresh registry metadata and image digests. | Registry ID or `all=true`; returns per-source refresh outcome. |
+| DELETE | /api/{api_version}/server/{admin_path}/workspace-registries/{registry_id} | Server administrator | Remove a third-party registry feed. | Registry ID; returns operation result and preserves existing workspaces. |
+| PATCH | /api/{api_version}/server/{admin_path}/workspace-images/{image_id} | Server administrator | Approve, disable, or reject an imported workspace image. | Image ID and approval state; returns updated image status. |
 | GET | /api/{api_version}/networks | Server administrator | List virtual networks. | No body; returns network summaries. |
 | POST | /api/{api_version}/networks | Server administrator | Create a virtual network. | Network configuration; returns network summary. |
 | GET | /api/{api_version}/networks/{network_id} | Server administrator | Read a virtual network. | Network ID; returns network configuration and status. |

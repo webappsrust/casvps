@@ -1545,7 +1545,7 @@ For complete details, see AI.md PART 0, 1
 - ✅ Full admin panel with ALL settings
 - ✅ WCAG 2.1 AA accessibility
 - ✅ Touch targets minimum 44x44px
-- ✅ /server/about content from IDEA.md (name, tagline, description, features)
+- ✅ /server/about content from IDEA.md (name, description, features; the tagline is the optional `branding.tagline`)
 - ✅ /server/help content from IDEA.md (real endpoints, real examples)
 - ✅ All pages fully functional - no "coming soon" or placeholder pages
 - ✅ All routes implemented - no 501 Not Implemented responses
@@ -1553,7 +1553,7 @@ For complete details, see AI.md PART 0, 1
 ## PAGE CONTENT SOURCING
 | Page | Content Source |
 |------|----------------|
-| /server/about | IDEA.md → name, tagline, description, features, links |
+| /server/about | IDEA.md → name, description, features, links; the tagline is the optional `branding.tagline`, shown only when set |
 | /server/help | IDEA.md → real endpoints, real curl examples, real FAQ |
 | /server/privacy | Built-in privacy text (project data), extended by `branding.content.privacy`; `privacy.*` holds the behavior switches (consent, `data.sold`) AND the deployment facts the page shows (`data.sharing`, `retention`, `cookies`, `third_party`); the other sections are built-in text |
 | /server/terms | Config → customizable, default template |
@@ -9271,6 +9271,7 @@ metrics:
 | `org.members.require_2fa` | `false` | Members must use two-factor authentication |
 | `org.members.allow_invites` | `true` | Owners may invite members |
 | `org.tokens.max_expiry_days` | `365` | Longest organization token lifetime in days (1-3650) |
+| `org.tokens.expiration_days` | `90` | Lifetime of an organization token created without `expires_in` (1 to `org.tokens.max_expiry_days`, never above it) |
 | `org.invites.expiration_days` | `7` | Organization invitation lifetime in days: 1, 7, 14 or 30 |
 
 #### `auth.*`: External authentication
@@ -16957,6 +16958,8 @@ match sqlx::query("ALTER TABLE users ADD COLUMN org_visibility INTEGER DEFAULT 1
 | Subsequent nodes | Statements succeed (idempotent) or ignored |
 | Version mismatch | Tolerated while a rolling upgrade runs (older nodes may lack new columns, the app handles it gracefully); a NEW node joins only at the same version as the node it joins through (the join request carries `version`; otherwise `409 CONFLICT`) |
 
+**One statement set, five dialects.** Every schema statement runs on SQLite, libSQL, PostgreSQL, MySQL/MariaDB and MSSQL: the driver layer maps the types, writes `IF NOT EXISTS` (or the dialect's guarded form) for tables and indexes, and recognizes "column already exists" by the driver's own error code (SQLite `duplicate column name`, PostgreSQL `42701`, MySQL/MariaDB `1060`, MSSQL `2705`), so a repeated statement is ignored on every driver. The pool, the table prefix (`srv_`, `usr_`) and the remote-only rules are those of "Table names" and "Database Drivers".
+
 **Upgrade order doesn't matter** - schema changes are additive, so:
 - New nodes can read old data (new columns have defaults)
 - Old nodes can read new data (ignore unknown columns)
@@ -19185,7 +19188,6 @@ CREATE INDEX IF NOT EXISTS idx_security_reports_status ON security_reports(statu
 CREATE TABLE IF NOT EXISTS security_thanks (
     tracking_id  VARCHAR(32) PRIMARY KEY,
     credit       VARCHAR(120) NOT NULL,
-    handle       VARCHAR(120),
     visible      BOOLEAN NOT NULL DEFAULT TRUE,
     severity     VARCHAR(16) NOT NULL,
     disclosed_on DATE NOT NULL
@@ -21184,6 +21186,8 @@ proxy:
   # Header that carries the client IP: auto, or one pinned header name (see "Client IP Detection")
   ip_header: auto
 ```
+
+**Terms.** In this specification `trusted_proxies` names the effective trusted set (the always-trusted ranges plus the `proxy.trusted` list), `additional` is the `proxy.trusted` list and `client_ip_header` is the `proxy.ip_header` key; they are concepts, never configuration keys, and only `proxy.trusted` and `proxy.ip_header` appear in `server.yml`.
 
 **Used by `X-Forwarded-*` trust gate.** Every header-based detection chain in the spec — `build_url(headers, ...)` (PART 8 → "Resolution Order"), CORS allow-list resolution (PART 16), CSP `connect-src` learning, domain-learning algorithm — only honors the following proxy headers when the **immediate peer's IP** is in `trusted_proxies` (the always-trusted ranges in the table below, which include the configured listen address's `/24`, plus the `additional` allow-list):
 
@@ -26960,7 +26964,7 @@ static RESERVED_NAMES: &[&str] = &[
 ];
 ```
 
-**Reserved-name matching (applies to EVERY name a user, org, project or admin can choose):** the check runs on usernames, org and team slugs, project resource slugs, vanity routes and short codes or aliases (a link shortener's `/{code}` included), not only on registration. A candidate is reserved when, after trimming, lowercasing, Unicode NFKC normalization and removing one leading `@`:
+**Reserved-name matching (applies to EVERY name a user, org, project or admin can choose):** the check runs on usernames, org and team slugs, project resource slugs, vanity routes and short codes or aliases (a link shortener's `/{code}` included), not only on registration. A candidate is reserved when, after trimming, lowercasing, Unicode NFKC normalization and removing one leading `@`: A name is also reserved when it equals a fixed first path segment under `{admin_path}` (`agents`, `profile`, `users` and every other segment of the admin route families), so an `{admin_username}` can never shadow a fixed admin route such as `/agents/{name}/token`.
 
 - it equals a name in the list above, or
 - it begins with `.` or `_`, or
@@ -28264,6 +28268,7 @@ The `.btn-sm`, `.btn-lg`, `.btn-xl` sizes, the busy state and the print and forc
 | Consent banner enhancement | Optional: submits the banner and preferences forms in the background (the same POST, CSRF field included) and opens the preferences `<dialog>`; every form works without it, and the server alone sets `cookie_consent` ("Cookie Consent") |
 | Theme switch without a reload | An optional enhancement of the theme form: it sends the SAME form POST in the background and sets the class from the server's answer ("Theme Toggle"); the no-JS path is the form itself |
 | Banner dismissal without a reload | An optional enhancement of the dismiss form: it sends the SAME form POST in the background (CSRF field included) and removes the banner when the server answers; the server alone sets and reads the `dismissed_announcements` cookie, JavaScript never reads or writes it, and the no-JS path is the form itself ("Site Banner") |
+| Notification channel | The WebSocket of the notification center ("Admin notification WebSocket"); optional: the server-rendered notification pages work without it |
 | Project features declared in IDEA.md | Each with its own section in `app.js` and its own line count |
 
 **Never in JavaScript** (each was found in shipped projects; the server or CSS owns it):
@@ -31910,34 +31915,52 @@ Quick reference: Default allows all origins (`*`). Configure via `web.cors` in s
 - **Required for**: API calls, dynamic content loading, complex state, WebSockets
 - **Size matters** - keep JS minimal, no large libraries for simple tasks
 
-**Native HTML5 first — these need NO JavaScript at all:**
+**Simple Operations - Native HTML First, External JS Second (NEVER Inline):**
+
+Inline `onclick` handlers are blocked by the CSP (script-src `'self'` allows no inline script) and violate the NO Inline CSS/JS rule. Many "one-liner" buttons need no JS at all:
+
 ```html
-<!-- Reset form: native reset button, NOT onclick + form.reset() -->
+<!-- Reset form - native, zero JS -->
 <button type="reset">Reset Form</button>
 
-<!-- Back to top: anchor link + CSS `html { scroll-behavior: smooth; }`, NOT window.scrollTo() -->
-<a href="#top" class="btn">Back to Top</a>
-
-<!-- Close a <dialog>: method="dialog" form, NOT onclick + dialog.close() -->
-<form method="dialog"><button>Close</button></form>
+<!-- Back to top - anchor link, zero JS; smoothness is CSS -->
+<a href="#top" class="back-to-top">Back to Top</a>
 ```
 
-**Inline JavaScript - Allowed only for one-liners with no HTML5/CSS equivalent:**
+```css
+/* Smooth scrolling for anchor links - respect reduced-motion preference */
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
+```
+
+Operations that genuinely need JS (history, print, text selection) are bound in `static/js/app.js` by `data-js-action` attribute:
+
 ```html
-<!-- Navigation -->
-<button onclick="history.back()">Go Back</button>
-<button onclick="history.forward()">Go Forward</button>
-<button onclick="location.reload()">Refresh</button>
-
-<!-- Print -->
-<button onclick="window.print()">Print</button>
-
-<!-- Form helpers -->
-<button onclick="document.getElementById('field').select()">Select All</button>
+<button data-js-action="back">Go Back</button>
+<button data-js-action="forward">Go Forward</button>
+<button data-js-action="reload">Refresh</button>
+<button data-js-action="print">Print</button>
+<button data-js-action="select-all" data-target="field">Select All</button>
 ```
 
-**Rule:** Inline JS is fine for one-liner operations that cannot be done with CSS/HTML5.
-Move to `static/js/app.js` if logic needs feedback, reuse, or exceeds one statement.
+```javascript
+// static/js/app.js - one delegated listener, no inline handlers
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-js-action]');
+  if (!btn) return;
+  switch (btn.dataset.jsAction) {
+    case 'back': history.back(); break;
+    case 'forward': history.forward(); break;
+    case 'reload': location.reload(); break;
+    case 'print': window.print(); break;
+    case 'select-all': document.getElementById(btn.dataset.target).select(); break;
+  }
+});
+```
+
+**Rule:** No inline JS, ever - even one-liners live in `static/js/app.js`.
 See **JavaScript Rules** section below for `app.js` structure.
 
 **CSS-First Patterns (use these instead of JS):**
@@ -32482,19 +32505,12 @@ function confirmDelete(form, dialogId) {
 }
 ```
 
-**What goes in app.js:**
-- Clipboard with feedback
-- Toast notifications
-- Modal helpers
-- Form validation (complex only)
-- Dynamic content loading (AJAX)
-- WebSocket connections
+**What goes in app.js:** exactly the closed list of "JavaScript budget and the closed list" and nothing else: clipboard with feedback, toast notifications, modal helpers and the `data-js-action` bindings for history/print/select helpers (see "Simple Operations" above). A feature outside that list (dynamic content loading, a WebSocket connection, validation HTML cannot do) is declared in IDEA.md `### JavaScript features` first and then belongs to that project only.
 
-**What stays inline (simple one-liners):**
-- `onclick="history.back()"`
-- `onclick="window.print()"`
-
-**What needs NO JS at all:** closing a `<dialog>` uses `<form method="dialog"><button>Close</button></form>` — never an `onclick` close handler.
+**What never needs JS at all (native HTML/CSS):**
+- Closing a dialog: `<form method="dialog"><button>Cancel</button></form>`
+- Resetting a form: `<button type="reset">`
+- Back to top: `<a href="#top">` + `scroll-behavior: smooth`
 
 ### Template Rules
 
@@ -36056,7 +36072,7 @@ page:
 
 | Route | Method | Description |
 |-------|--------|-------------|
-| `/api/{api_version}/server/about` | GET | About page (JSON, no auth): `title`, `content` (the source of `branding.content.about` for the request's language after placeholder substitution, never rendered HTML; the built-in About text derived from IDEA.md (name, tagline, description, features, links) as Markdown when there is no entry) and `format` (`markdown`, `html` or `text`, from its `format`; `markdown` when there is no entry) |
+| `/api/{api_version}/server/about` | GET | About page (JSON, no auth): `title`, `content` (the source of `branding.content.about` for the request's language after placeholder substitution, never rendered HTML; the built-in About text derived from IDEA.md (name, description, features, and the `branding.tagline` when set, links) as Markdown when there is no entry) and `format` (`markdown`, `html` or `text`, from its `format`; `markdown` when there is no entry) |
 | `/api/{api_version}/server/privacy` | GET | Privacy policy (JSON) |
 | `/api/{api_version}/server/contact` | GET | Contact form description (JSON, no auth): `fields` (list of `{name, type, required, max_length, required_when, max_length_when}`, see "Length limits"), `captcha` (`{provider: "simple", captcha_id, question}` for `simple`; `{provider, site_key, fallback}` for `recaptcha` and `hcaptcha`, where `fallback` is the same `{provider: "simple", captcha_id, question}` object; a new challenge on every call), `security_url`, `abuse_email`. Nothing else about recipients |
 | `/api/{api_version}/server/contact` | POST | Submit the report form in two calls (the first returns the `review` and a `review_token` and delivers nothing; the second repeats every field with `review_token` and `confirmed: true` and delivers): the fields above (including `type` and the fields that type requires), the `form_token` from the `GET`, no `website`, plus ONE captcha proof (`captcha_response`, or `captcha_id` + `captcha_answer`; see "No-JavaScript fallback and the simple challenge") |
@@ -36980,7 +36996,7 @@ Admin clicks "Invite New Admin"
 | Email Type | Purpose | Required | Examples |
 |------------|---------|----------|----------|
 | **Account Email** | Security-critical communications | YES | Password reset, 2FA recovery, security alerts, login from new device, session terminated |
-| **Notification Email** | General notifications (non-security) | NO (defaults to account email) | Only the optional events of the PART 17 Preference Schema whose email channel the account turned on; operator alerts (system updates, backup results, scheduled task failures, certificate expiry) are not account notifications and go to the server contact addresses |
+| **Notification Email** | General notifications (non-security) | NO (defaults to account email) | Only the optional events of the PART 17 Preference Schema whose email channel the account turned on; operator alerts (system updates, backup results, scheduled task failures) are not account notifications and go to the server contact addresses; certificate expiry is NOT one of them: it is a per-admin `ssl_expiring` notification ("SSL expiry reminders") |
 
 **Rules:**
 - Account email is set during setup (required)
@@ -38454,7 +38470,8 @@ In `invite` mode a signed-in user supplies the code as `creation_code` in `POST 
 | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/setup` | POST | Start WebAuthn registration (requires current password; returns options and server-side challenge ID) |
 | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/register` | POST | Complete WebAuthn registration; returns one-time recovery keys plus `acknowledgement_id` and leaves passkey pending acknowledgement |
 | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/totp/disable` | POST | Disable TOTP: body `current_password` and exactly one of `totp_code` or `recovery_key` (a used recovery key is consumed); `422` for both or neither |
-| `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/totp/recovery-keys` | POST | Regenerate the recovery keys: body `current_password` plus ONE second factor the account has: `totp_code` (an account with TOTP) or, for a passkey-only account, a passkey assertion (`challenge_id` and `credential`, from a `reauth` WebAuthn challenge the page script requests and completes; WebAuthn needs JavaScript, so without it such an account first enrolls TOTP); an account with no second factor gives the password alone (passkey-only admins included); the old keys stop working; returns the new keys ONCE |
+| `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/totp/recovery-keys` | POST | Regenerate the recovery keys: body `current_password` plus ONE second factor the account has: `totp_code` (an account with TOTP) or, for a passkey-only account, a passkey assertion (`challenge_id` and `credential`, from a `reauth` WebAuthn challenge the page script requests and completes; WebAuthn needs JavaScript, so without it such an account first enrolls TOTP); an account with no second factor at all gives the password alone (a passkey is a second factor, so a passkey-only admin always presents an assertion); the old keys stop working; returns the new keys ONCE |
+| `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/reauthenticate/passkey/challenge` | POST | Issue the five-minute, single-use `reauth` WebAuthn assertion challenge for the signed-in admin: the contract and binding of `POST /api/{api_version}/users/reauthenticate/passkey/challenge` ("Identity proof contract": bound to the admin account, the session or token fingerprint, the origin and the RP ID); returns `{ "challenge_id": "…", "public_key": { … } }`, and the profile-token and recovery-keys actions send that `challenge_id` with the assertion |
 | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/{id}` | PATCH | Rename a passkey: body `{ "name": "…" }`, trimmed, 1–64 characters, no control characters (`422` otherwise); `200` with `{ "id", "name", "created_at", "last_used_at" }`, `404` for an unknown id; audit event `admin.passkey_renamed` (passkey id, old and new name, actor) |
 | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/{id}` | DELETE | Revoke one passkey |
 | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/sessions` | GET | List the signed-in admin's own sessions: `id`, `created_at`, `last_seen_at`, `ip`, `user_agent`, `current` (true for the session making the request) |
@@ -55947,7 +55964,7 @@ See [Configuration](configuration.md) for all options.
 | **Environment variables** | Two tables: the every-start variables and the init-only variables, each with its key or effect, and the rule that an init-only variable is read on the first run only |
 | **Cluster Mode** | Which keys are node-local and which are shared, that shared keys come from the database through the generated `server.d/cluster.yml`, and that a local edit of a shared key has no effect |
 | **Upgrading** | The one-time `yaml.d/` → `server.d/` rename and the in-place renames of legacy keys, with their `.bak` copies |
-| **Reference** | Every key of the project: dotted path, type, default, whether a restart is needed, and a one-line meaning, grouped by section; the project's own keys included, the external auth provider settings (OIDC/LDAP/SAML) when enabled, the well-known entries the project defines (there are no well-known settings) and the public health toggles |
+| **Reference** | Every key of the project: dotted path, type (inferred from the default of the key reference), default, whether a restart is needed (yes only for the restart-required settings of "Smart Config Reload"), and a one-line meaning, grouped by section; the project's own keys included, the external auth provider settings (OIDC/LDAP/SAML) when enabled, the well-known entries the project defines (there are no well-known settings) and the public health toggles |
 
 ````markdown
 # Configuration
@@ -60023,7 +60040,7 @@ Tor Hidden Service: Connected
 
 ### Overview
 
-**I2P support is always built in (code, image and tests); it is its ACTIVATION that is opt-in: `i2p.enabled`. On bare metal and in a VM it is off by default; in an application container it is ON by default.** A container image is isolated and always ships `i2pd` (the image contract), so there is nothing to protect by asking; a host may already run its own router or SAM bridge, so the operator opts in there. Tor (PART 32.1) has its own `tor.enabled` (default `true`), which starts the hidden service whenever the `tor` binary is found. The eepsite is created **only** when `i2p.enabled` is true (set in the configuration, or by a first-run `I2P_ENABLED=true`, which only seeds `i2p.enabled`, or the computed default of `true` inside a container) **and** a provider is available.
+**I2P support is always built in (code, image and tests); its ACTIVATION is controlled by `i2p.enabled`: an explicit opt-in on bare metal and in a VM (off by default), ON by default in an application container.** A container image is isolated and always ships `i2pd` (the image contract), so there is nothing to protect by asking; a host may already run its own router or SAM bridge, so the operator opts in there. Tor (PART 32.1) has its own `tor.enabled` (default `true`), which starts the hidden service whenever the `tor` binary is found. The eepsite is created **only** when `i2p.enabled` is true (set in the configuration, or by a first-run `I2P_ENABLED=true`, which only seeds `i2p.enabled`, or the computed default of `true` inside a container) **and** a provider is available.
 
 **I2P provides one capability here:**
 1. **Eepsite** — server-side `.b32.i2p` hosting over the I2P network.
@@ -60278,6 +60295,9 @@ pub struct I2PConfig {
     #[serde(default)]
     pub enabled: bool,
 
+    /// i2p.expose: publish the .b32.i2p address on every public surface ("Autodiscover"); false unless the operator sets it, like tor.expose
+    #[serde(default)]
+    pub expose: bool,
 
     /// i2pd binary path (empty = auto-detect). Model A when found.
     #[serde(default)]
@@ -60286,25 +60306,18 @@ pub struct I2PConfig {
     /// SAM bridge address for Model B (used only when no i2pd binary is found).
     #[serde(default = "default_sam_address")]
     pub sam_address: String,
-
 }
 
 fn default_sam_address() -> String { "127.0.0.1:7656".into() }
-fn default_i2p_virtual_port() -> u16 { 80 }
-fn default_tunnel_length() -> u8 { 3 }
-fn default_tunnel_quantity() -> u8 { 5 }
-fn default_signature_type() -> u16 { 7 }
-fn default_i2p_bootstrap_timeout() -> u64 { 300 }
 
 impl Default for I2PConfig {
-    /// Returns the default (disabled) I2P configuration.
+    /// Returns the base configuration: disabled until the loader applies the computed default.
     fn default() -> Self {
         Self {
-            // OPT-IN: default off
             enabled: false,
+            expose: false,
             binary: String::new(),
-            sam_address: "127.0.0.1:7656".into(),
-            bootstrap_timeout: 300
+            sam_address: default_sam_address(),
         }
     }
 }
@@ -69259,7 +69272,7 @@ List accepts `cursor` (opaque, default first page), `limit` (default 50, maximum
 | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/setup` | POST | Start WebAuthn registration (requires current password; returns options and server-side challenge ID) |
 | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/register` | POST | Complete WebAuthn registration; returns one-time recovery keys plus `acknowledgement_id` and leaves passkey pending acknowledgement |
 | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/totp/disable` | POST | Disable TOTP: body `current_password` and exactly one of `totp_code` or `recovery_key` (a used recovery key is consumed); `422` for both or neither |
-| `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/totp/recovery-keys` | POST | Regenerate the recovery keys: body `current_password` plus ONE second factor the account has: `totp_code` (an account with TOTP) or, for a passkey-only account, a passkey assertion (`challenge_id` and `credential`, from a `reauth` WebAuthn challenge the page script requests and completes; WebAuthn needs JavaScript, so without it such an account first enrolls TOTP); an account with no second factor gives the password alone (passkey-only admins included); the old keys stop working; returns the new keys ONCE |
+| `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/totp/recovery-keys` | POST | Regenerate the recovery keys: body `current_password` plus ONE second factor the account has: `totp_code` (an account with TOTP) or, for a passkey-only account, a passkey assertion (`challenge_id` and `credential`, from a `reauth` WebAuthn challenge the page script requests and completes; WebAuthn needs JavaScript, so without it such an account first enrolls TOTP); an account with no second factor at all gives the password alone (a passkey is a second factor, so a passkey-only admin always presents an assertion); the old keys stop working; returns the new keys ONCE |
 | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/{id}` | PATCH | Rename a passkey: body `{ "name": "…" }`, trimmed, 1–64 characters, no control characters (`422` otherwise); `200` with `{ "id", "name", "created_at", "last_used_at" }`, `404` for an unknown id; audit event `admin.passkey_renamed` (passkey id, old and new name, actor) |
 | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/{id}` | DELETE | Revoke one passkey |
 | `/server/{admin_path}/{admin_username}/profile/security/recovery-keys/ack` | POST | Body `{ "acknowledgement_id": "…", "acknowledged": true }`; Web form of the recovery-key acknowledgement (CSRF-protected; `303` back to the profile security page) |

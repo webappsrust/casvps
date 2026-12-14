@@ -229,6 +229,23 @@ current mounted methods and behavior.
 | GET | /api/{api_version}/server/{admin_path}/system/status | Server administrator | Read host and workload summary. | No body; returns version, uptime, node/workload counts, resource use, network state, and up to 100 open recovery incidents (`incident_id`, `error_kind`, optional `subject_id`, `status`, first/last seen, attempt count, outcome, and sanitized operator message). |
 | GET | /api/{api_version}/server/{admin_path}/system/config | Server administrator | Read system settings. | No body; returns current system settings. |
 | PUT | /api/{api_version}/server/{admin_path}/system/config | Server administrator | Change system settings. | Settings document; returns the resulting settings or operation result. |
+| GET | /api/{api_version}/server/{admin_path}/agents | Server administrator | List infrastructure agents. | No body; returns agent status, connection times, health, and host details. |
+| POST | /api/{api_version}/server/{admin_path}/agents | Server administrator | Create an agent enrollment token. | Optional name and tags plus registration window; returns the token once with expiry metadata. |
+| GET, PATCH, DELETE | /api/{api_version}/server/{admin_path}/agents/{name} | Server administrator | Read, update, or remove an infrastructure agent. | PATCH accepts name and/or tags; DELETE removes the agent and revokes its credential. |
+| POST | /api/{api_version}/server/{admin_path}/agents/{name}/token | Server administrator | Rotate an agent credential. | No body; returns the replacement token once. |
+| GET | /api/{api_version}/server/{admin_path}/agents/{name}/metrics | Server administrator | Read agent metric history. | Optional bounded `limit`; returns newest samples first. |
+| POST | /api/{api_version}/server/{admin_path}/agents/register | Agent token | Enroll an infrastructure agent. | Hostname, OS, architecture, version, tags, interval, and optional display name; returns agent identity, server time, `kid`, and base64url `public_key` for policy signature verification. |
+| POST | /api/{api_version}/server/{admin_path}/agents/heartbeat | Agent token | Update agent liveness and update status. | Uptime, collection interval, version, and available/required update values. |
+| POST | /api/{api_version}/server/{admin_path}/agents/report | Agent token | Submit host metrics and instruction results. | Bounded metric samples and optional idempotent `instruction_results`; returns accepted sample count and result state. |
+| GET | /api/{api_version}/server/{admin_path}/agents/policy | Agent token | Poll signed instructions. | Optional `after_seq`; returns unexpired envelopes oldest first. |
+| POST | /api/{api_version}/server/{admin_path}/agents/{agent_id}/instructions | Server administrator | Issue a signed, bounded instruction. | Closed instruction type and validated body; returns sequence and signed envelope. |
+| GET, POST | /api/{api_version}/users/agents | User token (multi-user enabled) | List owned agents or create an agent enrollment token. | POST accepts optional name and tags plus registration window; returns the token once. |
+| GET, PATCH, DELETE | /api/{api_version}/users/agents/{name} | User token (multi-user enabled) | Read, update, or remove an owned agent. | PATCH accepts name and/or tags; DELETE revokes its credential. |
+| POST | /api/{api_version}/users/agents/{name}/token | User token (multi-user enabled) | Rotate an owned agent credential. | No body; returns the replacement token once. |
+| GET | /api/{api_version}/users/agents/{name}/metrics | User token (multi-user enabled) | Read metrics for an owned agent. | Optional bounded `limit`; returns newest samples first. |
+| POST | /api/{api_version}/users/agents/register, /api/{api_version}/users/agents/heartbeat, /api/{api_version}/users/agents/report | Agent token (multi-user enabled) | Enroll and report for a user-owned agent. | Same bounded protocol as the admin agent routes; registration returns `kid` and `public_key`. |
+| GET | /api/{api_version}/users/agents/policy | Agent token (multi-user enabled) | Poll signed instructions for the authenticated user's agent. | Optional `after_seq`; returns unexpired envelopes oldest first. |
+| POST | /api/{api_version}/users/agents/{agent_id}/instructions | User token (multi-user enabled) | Issue an authorized signed instruction to an owned agent/workload. | Closed instruction type and validated body; host assignment is required and unresolved assignments fail closed. |
 | GET | /api/{api_version}/server/{admin_path}/users | Server administrator (multi-user enabled) | List managed accounts. | No body; returns users visible to server administration. |
 | POST | /api/{api_version}/server/{admin_path}/users | Server administrator (multi-user enabled) | Create a pending resource-user account. | Username, optional email, role; creates no password and returns a one-use activation URL only when email delivery is unavailable. |
 | GET | /api/{api_version}/server/{admin_path}/moderation/users/{id} | Server administrator (multi-user enabled) | Read a moderated user. | User ID; returns the user view allowed by admin privacy rules. |
@@ -332,7 +349,7 @@ are mounted only when that provider is enabled.
 
 | Method | Path | Auth | Purpose and contract summary |
 |--------|------|------|------------------------------|
-| POST | `/api/{api_version}/server/auth/password/change-required` | Public login/credential flow or bearer token, as specified | API mirror of the row above: `Authorization: Bearer` with the restricted token that login returned for a `must_change_password` account (it is valid only for this route and logout, `403 PASSWORD_CHANGE_REQUIRED`. |
+| POST | `/api/{api_version}/server/auth/password/change-required` | Restricted bearer token from a login requiring a password change | JSON `{ "new_password": "…" }`; returns `200 { "changed": true }`, `422` for policy/history failure, `401` for missing or unrestricted token. The restricted token is valid only for this route and logout; after success it remains valid without the restriction. |
 | GET | `/api/{api_version}/orgs/{slug}/security/audit` | Organization role; feature enabled | List audit events (paginated). |
 | POST | `/api/{api_version}/orgs/{slug}/security/audit/export` | Organization role; feature enabled | Request audit export. |
 | GET | `/api/{api_version}/orgs/{slug}/security/audit/export/{id}` | Organization role; feature enabled | Download audit export. |

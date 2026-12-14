@@ -26,6 +26,14 @@ administrator security pages. See [Integrations](integrations.md#external-identi
 for external login flows. A CLI token revoked or expired by the server is
 removed from its cache; the CLI asks the operator to authenticate again.
 
+When `server.security.password.max_age_days` is enabled, an expired local
+password requires a change at the next login. The restricted session can only
+log out, refresh its CSRF token, or use the CSRF-protected
+`/server/auth/password/change-required` form; the corresponding API route is
+documented in the [API reference](api.md#additional-shared-api-routes). A
+successful change applies the current password policy and history, then
+rotates the browser session.
+
 ## Browser and HTTP security
 
 All responses use the security headers defined by the server, including

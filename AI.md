@@ -14154,8 +14154,8 @@ CREATE TABLE IF NOT EXISTS rate_limits (
 
 CREATE INDEX IF NOT EXISTS idx_rate_limits_window ON rate_limits(window_start);
 
--- Cleanup old rate limit entries (run periodically)
--- DELETE FROM rate_limits WHERE window_start < strftime('%s', 'now') - 3600;
+-- Cleanup old rate limit entries (run periodically) once they pass the shared 48 hour retention horizon
+-- DELETE FROM rate_limits WHERE window_start < strftime('%s', 'now') - 172800;
 
 -- ----------------------------------------------------------------------------
 -- Audit Log (admin actions, config changes, security events)
@@ -16125,7 +16125,7 @@ The resolved client IP feeds access logs, rate limiting, blocklists, and GeoIP �
 | GeoIP / ASN lookup | The normalized address (an IPv4-mapped address is already unmapped) |
 | Access and audit logs | The canonical string, full address, never masked or truncated |
 
-**Expiry rule:** every limiter uses one shared retention horizon equal to twice the longest configured rate-limit window (the configured maximum is 24 hours, so the maximum retention is 48 hours), which covers the weighted current and previous windows. Because the HMAC key intentionally hides endpoint class, persisted rows are deleted only when `window_start + shared_max_window <= now`; never infer a class-specific expiry from the hash. A config reduction retains old rows only until the previous shared maximum expires.
+**Expiry rule:** every limiter uses one shared retention horizon equal to twice the longest configured rate-limit window (the configured maximum is 24 hours, so the maximum retention is 48 hours), which covers the weighted current and previous windows. Rows of every endpoint class share that one horizon, so persisted rows are deleted only when `window_start + shared_max_window <= now`; there is no class-specific expiry. A config reduction retains old rows only until the previous shared maximum expires.
 
 **Memory bound:** the IPv6 address space is effectively unbounded, so per-IP rate-limit state MUST be a bounded, expiring structure (a fixed-size LRU or a time-windowed map) whose entries are dropped when their window ends. A host that holds a large IPv6 prefix can rotate source addresses; the defense is the per-identifier and global limits plus explicit operator CIDR bans, never silent prefix grouping.
 
@@ -17000,13 +17000,13 @@ match sqlx::query("ALTER TABLE users ADD COLUMN org_visibility INTEGER DEFAULT 1
 
 ### Single Instance (Auto-detected)
 
-- No external cache/database configured
+- No shared remote database: the primary is the local SQLite file (an external cache alone does not make a cluster)
 - Uses local file/SQLite for state
 - Fully functional, just not clustered
 
 ### Cluster Mode (Auto-detected)
 
-- Auto-enabled when external cache or shared database detected
+- Auto-enabled when the primary database is a shared remote database ("Topology selection"); there is no separate switch
 - Requires: a remote PostgreSQL, MySQL/MariaDB or MSSQL database + Valkey/Redis (libSQL is never a cluster database: it has no advisory lock for the initialization and election locks, so a libSQL server is always a Single Instance)
 - All nodes share same database and cache
 - Config changes propagate automatically
@@ -22205,7 +22205,7 @@ privacy:
 | `privacy.data.sold` | Behavior AND page: picks the banner message variant (`message` or `message_if_sold`), the CCPA opt-out and the Data Usage text |
 | `privacy.data.stored_on_server`, `privacy.data.sharing`, `retention.*`, `third_party.services` | Page content only: they fill the Data Storage, Data Retention and Third Parties sections of `/server/privacy`; the category descriptions of the Cookie Policy section are translated strings of the locale catalog, not configuration |
 
-**Privacy settings schema contract.** The YAML tree above is the one complete `privacy.*` schema, with its defaults; every consumer (the cookie banner, the privacy page, the compliance controls, the CCPA opt-out) reads these keys and no others. Client IP addresses (IPv4 and IPv6) are never hashed, truncated or anonymized anywhere in the server's own records: access logs, security and audit events, rate-limit state and abuse blocking record the real address, because a log that cannot name the address cannot be used to investigate or block it; privacy is served by log retention and access control, not by altering the address. What the server SENDS to a third party is separate: the address itself is never sent, only a value derived from it (the analytics example's country). Persistence: the tree lives in the merged configuration (`server.yml` or a `server.d/` drop-in), a save written to the file that supplies each key (PART 5 → "Configuration Files"), or saved from `/server/{admin_path}/privacy` (`PATCH /api/{api_version}/server/{admin_path}/privacy`). Validation, applied identically at load and on every save: booleans are real booleans; `consent.message`, `consent.message_if_sold` and `retention.period` at most 2000 characters; every `privacy.data.sharing[].data` / `.when` / `.condition` at most 500 characters; button labels and `preferences_text` at most 40; `consent.policy_text` at most 80; `consent.policy_version` 1-32 characters of `[A-Za-z0-9._-]`; `consent.policy_url` a relative path starting with a single `/` or an `https://` URL; `third_party.services` at most 50 entries, each with `name`, `purpose`, `data_sent` (at most 200 characters each) and `policy_url` (`https://`); `privacy.data.sharing` at most 20 entries; all text is plain text and is escaped when rendered; `cookies.essential.enabled` is always `true` and a different value is rejected. A bad value in the file is the configuration-input case ("Invalid → default"): that key falls through to the next lower layer (finally its default) with ONE warning naming the key, at start and on a hot reload alike; only a file that cannot be parsed, or a key of the wrong container type (a list where a mapping is required), is rejected as a whole on a reload, and the last-known-good configuration stays active (`config.reload_rejected`). A bad value on a save is rejected with `400 VALIDATION_FAILED` naming the key, and nothing is written. A save takes effect without a restart and is audited as `config.updated` (changed keys, never text values).
+**Privacy settings schema contract.** The YAML tree above is the one complete `privacy.*` schema, with its defaults; every consumer (the cookie banner, the privacy page, the compliance controls, the CCPA opt-out) reads these keys and no others. Client IP addresses (IPv4 and IPv6) are never hashed, truncated or anonymized anywhere in the server's own records: access logs, security and audit events, rate-limit state and abuse blocking record the real address, because a log that cannot name the address cannot be used to investigate or block it; privacy is served by log retention and access control, not by altering the address. What the server SENDS to a third party is separate: the address itself is never sent, only a value derived from it (the analytics example's country). Persistence: the tree lives in the merged configuration (`server.yml` or a `server.d/` drop-in), a save written to the file that supplies each key (PART 5 → "Configuration Files"), or saved from `/server/{admin_path}/privacy` (`PATCH /api/{api_version}/server/{admin_path}/privacy`). Validation, applied identically at load and on every save: booleans are real booleans; `consent.message`, `consent.message_if_sold` and `retention.period` at most 2000 characters; every `privacy.data.sharing[].data` / `.when` / `.condition` at most 500 characters; button labels and `preferences_text` at most 40; `consent.policy_text` at most 80; `consent.policy_version` 1-32 characters of `[A-Za-z0-9._-]`; `consent.policy_url` a relative path starting with a single `/` or an `https://` URL; `third_party.services` at most 50 entries, each with `name`, `purpose`, `data_sent` (at most 200 characters each) and `policy_url` (`https://`); `privacy.data.sharing` at most 20 entries; all text is plain text and is escaped when rendered; the essential cookie category is not configurable (it is always on and listed in "Fixed Values"), so `privacy.cookies` has no `essential` key. A bad value in the file is the configuration-input case ("Invalid → default"): that key falls through to the next lower layer (finally its default) with ONE warning naming the key, at start and on a hot reload alike; only a file that cannot be parsed, or a key of the wrong container type (a list where a mapping is required), is rejected as a whole on a reload, and the last-known-good configuration stays active (`config.reload_rejected`). A bad value on a save is rejected with `400 VALIDATION_FAILED` naming the key, and nothing is written. A save takes effect without a restart and is audited as `config.updated` (changed keys, never text values).
 
 ### Built-in privacy text (not configurable)
 
@@ -22329,33 +22329,34 @@ pub struct SharingCondition {
     pub data: String
 }
 
-/// ConsentConfig for cookie consent banner
-#[derive(Debug, Clone, Deserialize, Serialize)]
+/// ConsentConfig is the privacy.consent tree of the configuration file (flat keys, as in the schema)
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConsentConfig {
     pub show_until_acknowledged: bool,
-    /// Used when data.sold = false
+    // Used when data.sold = false
     pub message: String,
-    /// Used when data.sold = true
+    // Used when data.sold = true
     pub message_if_sold: String,
-    pub policy: PolicyLink,
-    pub buttons: ConsentButtons,
-    /// Show "Manage Preferences" link for granular control
+    pub policy_text: String,
+    pub policy_url: String,
+    // Recorded in every compliance.consent_updated event; default "1"
+    pub policy_version: String,
+    pub buttons_decline: String,
+    pub buttons_accept: String,
     pub show_preferences: bool,
     pub preferences_text: String
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct PolicyLink {
-    pub text: String,
-    pub url: String,
-    // Recorded in every compliance.consent_updated event; default "1"
-    pub version: String
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct ConsentButtons {
-    pub decline: String,
-    pub accept: String
+/// ConsentBannerConfig is what the banner template renders
+#[derive(Debug, Clone)]
+pub struct ConsentBannerConfig {
+    pub message: String,
+    pub policy_text: String,
+    pub policy_url: String,
+    pub decline_text: String,
+    pub accept_text: String,
+    pub show_preferences: bool,
+    pub preferences_text: String
 }
 
 // CookieCategories says which optional categories are offered. The category descriptions are translated
@@ -22536,12 +22537,12 @@ The same consent categories are also editable inline on `/server/preferences` as
 | Section | Elements |
 |---------|----------|
 | **Consent Banner** | Message, policy link and button labels (banner position is fixed at the viewport bottom) |
-
-When any configured consent string is empty, use localized keys `privacy.consent.message`, `privacy.consent.policy_label`, `privacy.consent.accept`, `privacy.consent.decline`, and `privacy.consent.preferences`. PART 31 must include all five keys in every shipped locale; English is complete and is the fallback.
-| **Cookie Descriptions** | Text for each cookie category |
+| **Cookie Descriptions** | None: translated strings of the locale catalog (`privacy.cookies.essential`, `privacy.cookies.preferences`, `privacy.cookies.analytics`, and the analytics suffixes `privacy.cookies.analytics_suffix_sold` and `privacy.cookies.analytics_suffix_not_sold`; every shipped locale has all five), not configuration; `privacy.cookies.preferences_enabled` and `privacy.cookies.analytics_enabled` only decide which categories are offered |
 | **Data Retention** | Retention period text, export/deletion toggles |
 | **Third-Party Services** | Add/remove services with name, purpose, policy URL |
 | **Preview** | Live preview of consent banner |
+
+When any configured consent string is empty, use localized keys `privacy.consent.message`, `privacy.consent.policy_label`, `privacy.consent.accept`, `privacy.consent.decline`, and `privacy.consent.preferences`. PART 31 must include all five keys in every shipped locale; English is complete and is the fallback.
 
 ### Implementation
 
@@ -35668,7 +35669,7 @@ Language is detected automatically and changed in Preferences. It is never a hea
 |-----|--------|
 | **Data Policies** | **`privacy.data.sold` toggle** (default: off), stored_on_server (read-only: true), sharing conditions |
 | **Consent Banner** | Message (not-sold), message_if_sold (sold), policy link and button labels (banner position is fixed at the viewport bottom) |
-| **Cookie Descriptions** | Essential, Preferences, Analytics (base + suffix for both sold/not-sold) |
+| **Cookie Descriptions** | None: translated strings of the locale catalog (`privacy.cookies.essential`, `privacy.cookies.preferences`, `privacy.cookies.analytics`, and the analytics suffixes `privacy.cookies.analytics_suffix_sold` and `privacy.cookies.analytics_suffix_not_sold`; every shipped locale has all five), not configuration; `privacy.cookies.preferences_enabled` and `privacy.cookies.analytics_enabled` only decide which categories are offered |
 | **Additional text** | One Markdown editor for `branding.content.privacy`, the operator's extension shown after the built-in sections. The built-in `data_collection`, `data_usage` and `data_security` sections are project data: they are shown in Preview and are never edited here |
 | **Data Retention** | Retention period text, export toggle, deletion toggle |
 | **Third Parties** | Add/edit/remove services (name, purpose, policy URL) |
@@ -36877,7 +36878,6 @@ During setup, the no-JavaScript TOTP enrollment forms post to `/server/{admin_pa
 | Setting | Description |
 |---------|-------------|
 | Configure HTTPS | Review or change the existing TLS keys only: `ssl.enabled`, `ssl.letsencrypt.*` (ACME), or the certificate files found by "Certificate Lookup Order" (manual); there is no separate certificate-source setting and no self-signed choice, and the step writes nothing else |
-| Enable Multi-User | Enable Regular User accounts (PART 34) |
 
 **Step 6: Complete**
 | Action | Notes |

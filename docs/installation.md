@@ -12,9 +12,13 @@ The production Compose file is `docker/docker-compose.yml`. It publishes the
 web listener on `172.17.0.1:8006` to container port `80`, and publishes the
 guest network services on their protocol ports: DNS UDP/TCP 53, DNS-over-TLS
 TCP 853, DHCP UDP 67, and TFTP UDP 69 plus UDP 40000–40099. It also passes
-`/dev/kvm` into the container. Docker port publication does not carry layer-2
-DHCP broadcasts; directly connected clients need a layer-2-capable deployment,
-and routed clients need a DHCP relay.
+`/dev/kvm` and the host libvirt socket into the container. Start the host's
+libvirt service before deploying, then set `LIBVIRT_GID` to the group ID that
+owns `/run/libvirt/libvirt-sock`; the container adds that group to the server's
+restricted service identity. The Compose service grants `NET_ADMIN` for the
+server firewall. Docker port publication does not carry layer-2 DHCP
+broadcasts; directly connected clients need a layer-2-capable deployment, and
+routed clients need a DHCP relay.
 
 Keep runtime data outside the source checkout. The Compose file's relative
 volume paths resolve to `../volumes` relative to its project directory. One
@@ -24,6 +28,7 @@ way to place them under a persistent deployment directory is:
 DEPLOY_DIR=/var/lib/casvps
 mkdir -p "$DEPLOY_DIR/compose" "$DEPLOY_DIR/volumes/config" "$DEPLOY_DIR/volumes/data"
 cp docker/docker-compose.yml "$DEPLOY_DIR/compose/docker-compose.yml"
+export LIBVIRT_GID="$(stat -c '%g' /run/libvirt/libvirt-sock)"
 docker compose --project-directory "$DEPLOY_DIR/compose" \
   -f "$DEPLOY_DIR/compose/docker-compose.yml" up -d
 ```
@@ -32,8 +37,8 @@ With `compose/` below `DEPLOY_DIR`, the configured `../volumes` binds resolve
 to `DEPLOY_DIR/volumes`. Keep that directory persistent and protected, and
 include it in the backup plan. The web listener is bound to the Docker bridge;
 use a trusted reverse proxy to expose it to clients. To stop the installation,
-run `docker compose` with the same `--project-directory` and `-f` options and
-replace `up -d` with `down`.
+run `docker compose` with the same `LIBVIRT_GID`, `--project-directory` and `-f`
+options and replace `up -d` with `down`.
 
 ### All-in-one container
 

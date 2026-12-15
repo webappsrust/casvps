@@ -1,6 +1,6 @@
 # CasVPS host agent
 
-The CasVPS agent runs directly on each managed Linux virtualization host other
+The CasVPS agent runs directly on each managed virtualization host other
 than the server's own host. It reports host metrics and accepts only the
 project's bounded, signed workload instructions. It does not expose a listener
 or a remote shell.
@@ -11,9 +11,12 @@ Create an agent token from the server's agent administration flow, then run
 the generated command on the target host. The token is supplied on standard
 input and is never a command-line argument:
 
-```sh
-printf '%s\n' 'adm_REPLACE_WITH_SERVER_TOKEN' \
+```bash
+read -r -s -p 'Agent enrollment token: ' AGENT_TOKEN
+printf '\n'
+printf '%s\n' "$AGENT_TOKEN" \
   | casvps-agent --server https://YOUR_SERVER --token-file -
+unset AGENT_TOKEN
 ```
 
 Use the server-issued token as provided. The agent registers its hostname,
@@ -34,7 +37,7 @@ development or debug mode.
 | `casvps-agent` | Enroll when needed, then collect and report host metrics. |
 | `casvps-agent status` or `casvps-agent --status` | Show local registration and heartbeat health; exits nonzero when unregistered or stale. |
 | `casvps-agent test` | Verify server connectivity and authenticated policy access. |
-| `casvps-agent register` | Register with the server using the configured token. |
+| `casvps-agent register` | Register using configured credentials, prompting for a missing server URL or token in an interactive terminal. |
 | `casvps-agent --update check` | Check for an eligible agent release without installing it. |
 | `casvps-agent --update yes` | Install an eligible release and restart through the service manager. |
 
@@ -45,19 +48,29 @@ Common options are `--config DIR`, `--data DIR`, `--log DIR`, `--server URL`,
 from standard input; a file token source must be owned by the agent user and
 not readable by group or others.
 
-The root defaults are `/etc/webappsrust/casvps` for configuration,
+On Linux, root defaults are `/etc/webappsrust/casvps` for configuration,
 `/var/lib/webappsrust/casvps` for data, and `/var/log/webappsrust/casvps` for
 logs. A non-root invocation uses the corresponding directories under the
-user's home directory. Override these directories with the flags above.
+user's home directory. macOS uses `/Library/Application Support/webappsrust/casvps`
+for configuration and data and `/Library/Logs/webappsrust/casvps` for logs.
+Windows uses `%PROGRAMDATA%\webappsrust\casvps` with `data` and `logs`
+subdirectories. Override these directories with the flags above.
 Configuration layers are `agent.yml` followed by alphabetically ordered
 `agent.d/*.yml` and `agent.d/*.yaml` overrides. Both the files and directory
 must be private to the agent owner.
 
 Logs use plain text in `{log_dir}/agent.log` unless `log.file` selects another
-path. A configured size threshold rotates an oversized log when the agent
-starts; the service manager should also rotate logs for long-running processes.
+path. `log.rotate` supports time periods, size limits, or both; `log.keep`
+supports `none`, a count, a day/week/month duration, or `forever`.
 `status` reports when the policy signing key is unknown and returns an
 unhealthy result until enrollment restores a trusted key.
+
+Service installation supports Linux systemd, Windows Service Control Manager,
+and macOS launchd. The Windows service installs with automatic start and
+recovery actions, and handles stop and shutdown controls for graceful flushing.
+Changes to `log.level`, `log.file`, `log.rotate`, and `log.keep` take effect
+when the agent reloads its configuration; an invalid logging configuration
+leaves the active settings in place.
 
 ## Server communication
 

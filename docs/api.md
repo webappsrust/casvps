@@ -10,6 +10,7 @@ response.
 | Surface | Path | Purpose |
 |---------|------|---------|
 | Versioned REST API | `/api/{api_version}` | CasVPS resource and administration APIs. |
+| API root | `/api/{api_version}` | Public discovery document; matches `/api/autodiscover`. The trailing-slash form redirects to the no-slash path. |
 | Proxmox compatibility | `/api2/json` | Documented compatibility operations for existing clients. |
 | JSON and text health | `/api/{api_version}/server/healthz`, `/api/{api_version}/server/healthz.txt` | Machine-readable public health as JSON or flat `key: value` text. `Accept: text/plain` also selects text. |
 | API discovery | `/api/autodiscover` | API version and server connection metadata. |
@@ -27,6 +28,11 @@ the configurable administrator path or server settings. On Tor, public URLs
 are omitted and the onion address is returned. Use the discovered current API
 version for canonical paths; the compatibility API at `/api2/json` is
 intentionally unversioned.
+
+Because IDEA.md declares `Component: agent`, autodiscovery also returns
+`agent_versions` by platform (`version` and verified `sha256`) and
+`agent_min_version`. The server publishes only provisioned binaries whose
+`sha256.txt` entries match the files under `{data_dir}/agent/`.
 
 Use relative API paths in integrations. Do not derive a server URL from project
 metadata; replace `YOUR_SERVER` in examples with the address supplied by the
@@ -69,6 +75,8 @@ listed discovery and direct aliases are unversioned.
 | Method | Path | Access | Contract |
 |--------|------|--------|----------|
 | GET | `/api/autodiscover` | Public | Discovery document described above; used before version negotiation. |
+| GET | `/api/{api_version}` | Public | API root discovery document, identical to `/api/autodiscover`; `/api/{api_version}/` redirects to this path with `301`. |
+| GET | `/api/{api_version}.txt` | Public | Plain-text representation of the API root discovery document. |
 | GET | `/api/{api_version}/server/healthz` | Public | JSON health by default; `Accept: text/plain` returns the flat machine-readable text representation. Includes release/API version and public cluster health, without secrets or private addresses. |
 | GET | `/api/{api_version}/server/healthz.txt` | Public | The same health document as flat `key: value` text with `Content-Type: text/plain; charset=utf-8`. |
 | GET | `/api/{api_version}/server/swagger` | Public | OpenAPI JSON document for canonical routes. |
@@ -235,17 +243,53 @@ current mounted methods and behavior.
 | POST | /api/{api_version}/server/{admin_path}/agents/{name}/token | Server administrator | Rotate an agent credential. | No body; returns the replacement token once. |
 | GET | /api/{api_version}/server/{admin_path}/agents/{name}/metrics | Server administrator | Read agent metric history. | Optional bounded `limit`; returns newest samples first. |
 | POST | /api/{api_version}/server/{admin_path}/agents/register | Agent token | Enroll an infrastructure agent. | Hostname, OS, architecture, version, tags, interval, and optional display name; returns agent identity, server time, `kid`, and base64url `public_key` for policy signature verification. |
-| POST | /api/{api_version}/server/{admin_path}/agents/heartbeat | Agent token | Update agent liveness and update status. | Uptime, collection interval, version, and available/required update values. |
-| POST | /api/{api_version}/server/{admin_path}/agents/report | Agent token | Submit host metrics and instruction results. | Bounded metric samples and optional idempotent `instruction_results`; returns accepted sample count and result state. |
-| GET | /api/{api_version}/server/{admin_path}/agents/policy | Agent token | Poll signed instructions. | Optional `after_seq`; returns unexpired envelopes oldest first. |
-| POST | /api/{api_version}/server/{admin_path}/agents/{agent_id}/instructions | Server administrator | Issue a signed, bounded instruction. | Closed instruction type and validated body; returns sequence and signed envelope. |
+| POST | /api/{api_version}/server/{admin_path}/agents/heartbeat | Agent token | Update agent liveness and update status. | Uptime, collection interval, version, available/required update values, and `policy_state` (`ok` or `key_unknown`, default `ok`). |
+| POST | /api/{api_version}/server/{admin_path}/agents/report | Agent token | Submit host metrics and instruction results. | Required `samples` array (up to 1,000) and optional idempotent `instruction_results`; returns accepted counts. |
+| GET | /api/{api_version}/server/{admin_path}/agents/policy | Agent token | Poll signed instructions. | Optional `after_seq`; returns unexpired envelopes oldest first plus the signing public key and `kid`. |
+| GET | /api/{api_version}/server/{admin_path}/agents/agent/binaries/{project_name}-agent-{os}-{arch} | Agent token | Download a published agent binary. | Streams the checksum-verified release asset; Windows uses `.exe` on disk. |
+| POST | /api/{api_version}/server/{admin_path}/agents/{agent_id}/instructions | Server administrator | Issue a signed, bounded instruction. | Closed instruction type and validated body; returns sequence and signed envelope. Workload and workspace operations fail closed with `409` while host/workspace assignment validation is unavailable. |
 | GET, POST | /api/{api_version}/users/agents | User token (multi-user enabled) | List owned agents or create an agent enrollment token. | POST accepts optional name and tags plus registration window; returns the token once. |
 | GET, PATCH, DELETE | /api/{api_version}/users/agents/{name} | User token (multi-user enabled) | Read, update, or remove an owned agent. | PATCH accepts name and/or tags; DELETE revokes its credential. |
 | POST | /api/{api_version}/users/agents/{name}/token | User token (multi-user enabled) | Rotate an owned agent credential. | No body; returns the replacement token once. |
 | GET | /api/{api_version}/users/agents/{name}/metrics | User token (multi-user enabled) | Read metrics for an owned agent. | Optional bounded `limit`; returns newest samples first. |
 | POST | /api/{api_version}/users/agents/register, /api/{api_version}/users/agents/heartbeat, /api/{api_version}/users/agents/report | Agent token (multi-user enabled) | Enroll and report for a user-owned agent. | Same bounded protocol as the admin agent routes; registration returns `kid` and `public_key`. |
-| GET | /api/{api_version}/users/agents/policy | Agent token (multi-user enabled) | Poll signed instructions for the authenticated user's agent. | Optional `after_seq`; returns unexpired envelopes oldest first. |
+| GET | /api/{api_version}/users/agents/policy | Agent token (multi-user enabled) | Poll signed instructions for the authenticated user's agent. | Optional `after_seq`; returns unexpired envelopes oldest first plus the signing public key and `kid`. |
+| GET | /api/{api_version}/users/agents/agent/binaries/{project_name}-agent-{os}-{arch} | Agent token (multi-user enabled) | Download a published agent binary. | Streams the checksum-verified release asset for an active user-owned agent. |
 | POST | /api/{api_version}/users/agents/{agent_id}/instructions | User token (multi-user enabled) | Issue an authorized signed instruction to an owned agent/workload. | Closed instruction type and validated body; host assignment is required and unresolved assignments fail closed. |
+Agent management is mounted when IDEA.md declares `Component: agent`; user
+agent routes are additionally mounted only when `server.users.enabled` is
+true. Organization agent routes are not implemented by CasVPS. Agent
+credentials use the owner's `adm_` or `usr_` prefix with scope
+`agent`, and are shown only when created or rotated. The registration window
+(`1hour`, `24hours` by default, `7days`, or `never`) limits first registration;
+after registration the same credential remains valid until rotation or
+revocation. A second registration returns `409`.
+
+Registration accepts `hostname`, `os`, `arch`, `version`, `tags`,
+`interval_seconds`, and optional `display_name`; it returns the `agent_id`,
+server time, and the Ed25519 `kid` and base64url `public_key` used to verify
+signed policy envelopes. Heartbeats store `policy_state`; omitting it means
+`ok`, while `key_unknown` indicates that the agent has no trusted policy key.
+Status is `pending` before registration, `online` for 90 seconds after a
+heartbeat or report, and otherwise `offline`. Health is `Error` when offline
+or a CPU, memory, or disk metric is at least 95%; it is `Warn` when a metric is
+at least 80%, the latest sample is older than three collection intervals, the
+agent has no samples, or `policy_state` is `key_unknown`; otherwise it is
+`Good`.
+
+Reports require a `samples` array, which may be empty and may contain at most
+1,000 samples per request. Each sample has an RFC 3339 UTC `recorded_at`, the
+agent metric fields, and optional object-valued `custom_metrics`. Optional
+`instruction_results` are accepted only for sequences issued to that agent;
+the status/message pairs are `succeeded`/`operation completed` and
+`failed`/`operation failed`, with UTC completion timestamps. Results are
+idempotent by `(agent_id, seq)`, and the first stored result wins. This
+fixed message set prevents command output, filesystem paths, or secrets from
+being submitted as instruction results.
+Global request-size limits also apply. Agent tokens that have registered
+remain valid after their initial registration window expires; pending tokens
+are rejected after expiry.
+
 | GET | /api/{api_version}/server/{admin_path}/users | Server administrator (multi-user enabled) | List managed accounts. | No body; returns users visible to server administration. |
 | POST | /api/{api_version}/server/{admin_path}/users | Server administrator (multi-user enabled) | Create a pending resource-user account. | Username, optional email, role; creates no password and returns a one-use activation URL only when email delivery is unavailable. |
 | GET | /api/{api_version}/server/{admin_path}/moderation/users/{id} | Server administrator (multi-user enabled) | Read a moderated user. | User ID; returns the user view allowed by admin privacy rules. |

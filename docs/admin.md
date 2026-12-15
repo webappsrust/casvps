@@ -43,6 +43,7 @@ rejected. Invalid values loaded from configuration fall back to
 | `/server/{admin_path}/nodes` | Cluster membership, node health, and node actions. |
 | `/server/{admin_path}/system` | Host status, capacity, network state, and installation settings. |
 | `/server/{admin_path}/users` | Managed resource-user accounts and assigned access, when this project feature is enabled. |
+| `/server/{admin_path}/workspace-registries` | Workspace image sources, refresh status, and image approval. |
 | `/server/{admin_path}/tokens` | Managed API credentials and expiry. |
 | `/server/{admin_path}/network` | Network services and trusted proxy settings. |
 | `/server/{admin_path}/monitoring` | Host, node, and workload status, metrics, checks, and alerts. |

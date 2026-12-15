@@ -31,17 +31,15 @@ make test
 `${PROJECT_TMP_DIR}/rust/release/`. `make test` runs the formatter check,
 Clippy with warnings denied, dependency advisory and license checks, library
 tests, the 60% line-coverage gate, shell lint/format checks, and the Docker
-smoke suite. `make docker` builds the image and checks its required runtime
-tools.
+basic binary tier through `tests/run_tests.sh` (which runs `tests/docker.sh`).
+Do not run `tests/run_tests.sh` again after `make test`.
 
-Run the project integration suites through their scripts:
-
-```sh
-./tests/run_tests.sh
-./tests/docker.sh
-./tests/e2e.sh
-./tests/incus.sh
-```
+The full-app Incus suite and browser E2E suite are explicit developer-run
+checks, not part of `make test` or required CI checks. Run `./tests/incus.sh`
+for the full systemd/OpenRC lifecycle suite and `./tests/e2e.sh` for browser
+coverage. `./tests/docker.sh` can be run directly when diagnosing the basic
+binary tier; `./tests/run_tests.sh` is its normal entry point from `make test`.
+`make docker` builds the shipped image and checks its required runtime tools.
 
 Docker and Incus test data belongs in the project-scoped temporary run
 directory, never in the checkout. Do not run the production or development

@@ -76,6 +76,7 @@ No other instruction type or body field is accepted. The agent never accepts arb
 ### Security decisions & exceptions
 
 - The host agent retains root privileges after startup so it can collect host metrics and perform only the declared `workload_lifecycle`, `workspace_create`, `workspace_delete`, and `workspace_console` operations. Workspace creation calls the selected container runtime with the validated image and resource fields; it never runs registry-supplied host commands. Its authenticated instruction channel accepts only the declared signed instruction types and bodies and never exposes a host shell.
+- The server drops to the dedicated `casvps` identity and retains only `CAP_NET_ADMIN` for its declared host firewall and network functions. It never retains UID 0; container deployments grant the matching `NET_ADMIN` capability.
 
 #### Network protocol behavior
 

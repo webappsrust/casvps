@@ -6,6 +6,11 @@ sources. Feed refresh validates public DNS addresses, bounds redirects and
 response size, resolves platform-specific OCI manifest digests, and preserves
 the last valid catalog when a refresh fails.
 
+The database also seeds official Coder and Gitpod source records. Their bounded
+catalog parsers are present, but the registry refresh handler currently only
+processes Kasm feeds, so those built-in sources do not yet populate launchable
+images.
+
 Only approved images from enabled sources appear in the user catalog. The
 catalog records image metadata, available tags, supported architectures,
 console mode, and resolved digests. Tags identify catalog updates; workspace
@@ -40,3 +45,7 @@ commands are not run by the server.
 Workspace read routes and the two server-rendered GET pages are available.
 Workspace creation, lifecycle, deletion, and console APIs and browser actions
 are not available yet; a catalog entry is not a provisioned workspace.
+
+When present, a workspace `host_id` is the UUID of its registered host agent
+(`agents.id`). Signed remote operations require that assignment to match the
+receiving agent; an unassigned or foreign workspace is rejected.

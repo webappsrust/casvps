@@ -6,6 +6,10 @@ The CasVPS server executable and server runtime are supported on Linux hosts onl
 
 The server requires host virtualization support through QEMU and libvirt. This override does not change support for Windows or macOS as guest operating systems, and it does not change AI.md platform requirements for a separately built companion client.
 
+## Server Firewall Capability
+
+The Linux server drops its UID and GID to the dedicated `casvps` service identity and retains only `CAP_NET_ADMIN` for host firewall and network operations. It never retains UID 0. Docker deployments grant `NET_ADMIN`; startup must fail with an actionable error when the required capability is unavailable rather than report firewall operations as successful.
+
 ## Backup Jobs
 
 IDEA.md defines workload backup jobs but AI.md PART 22 defines only complete-server archives. This contract fills that gap without changing PART 22's archive format, encryption, integrity, or path-safety requirements.
@@ -69,3 +73,9 @@ CasVPS uses the AI.md PART 33 signed instruction envelope for its finite remote 
 - `host_metrics` and `workload_lifecycle` retain their existing bounded behavior. `workspace_create` provisions only the approved digest-pinned OCI image, assigned workspace ID, Docker/Incus runtime, bounded resource values, and approved console descriptor from the workspace contract above. `workspace_delete` removes the assigned workspace and its writable layer after server-side confirmation. `workspace_console` opens or closes only the approved workspace console stream. These workspace instructions are idempotent by workspace/session UUID and call runtime APIs using typed identifiers; they never interpolate instruction data into a shell command or allow arbitrary host commands.
 - Agent instructions cannot change unrelated workloads, resource limits, migration, storage, or host networking; cannot accept filesystem paths or arbitrary command strings; and cannot cross host, user, or workspace ownership boundaries. All operation-specific values must match the server's persisted workspace and image records before issue and are validated again by the agent before execution.
 - Every instruction issue, rejection, execution and result is recorded in the audit log with actor, agent ID, workload ID, operation, sequence, outcome and timestamp. Expired, malformed, foreign-agent and replayed instructions fail closed without running an operation.
+
+## Optional parts
+
+- PART 34: REQUIRED
+- PART 35: REQUIRED
+- PART 36: REQUIRED

@@ -31,6 +31,8 @@ hardware virtualization support and access to `/dev/kvm` for KVM workloads.
 The production Compose file publishes the web service on host port 8006,
 forwarded to port 80 in the container. It also publishes DNS, DNS-over-TLS,
 DHCP, and TFTP ports required by the enabled network services. The host must
+run libvirt and grant the container's restricted service account access to its
+socket; see the installation guide for the `LIBVIRT_GID` setup. It must also
 provide a layer-2-capable deployment for directly connected DHCP clients, or a
 DHCP relay for routed clients.
 

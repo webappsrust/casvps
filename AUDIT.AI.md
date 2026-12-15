@@ -22,6 +22,7 @@ Started: 2026-12-06T00:00:00-05:00
 - [ ] AI.md PART 4 CLI paths used Linux XDG directories on macOS; platform-specific CLI paths and tests are added, pending primary verification and commit.
 - [ ] AI.md PART 17 full wizard is partially implemented across API and web paths; final contract walk and route-by-route verification remain, including complete pending-step responses and recovery after interrupted completion.
 - [ ] Verify all server page actions, scheduler task contracts, locale parity, and docs against AI.md/IDEA.md.
+- [ ] UI pages: homepage now includes the IDEA.md workspace and networking items, networking is linked, and shared card preservation plus one-row header rules were corrected; the full page/action inventory, shared header child contract, CSS token/class catalog, and responsive page conformance still require an exhaustive PART 16/17 review and primary verification.
 - [x] `src/services/email.rs`: all send paths now reject header line breaks, use RFC 5322 Date/Message-ID and `Auto-Submitted`, and send UTF-8 multipart/alternative bodies with base64 transfer encoding.
 - [ ] Verify the 998-octet limit and RFC 2047 behavior in the primary test run; source tests cover multipart headers, UTF-8 subject/display-name encoding, and line wrapping.
 

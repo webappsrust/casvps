@@ -34,6 +34,17 @@ documented in the [API reference](api.md#additional-shared-api-routes). A
 successful change applies the current password policy and history, then
 rotates the browser session.
 
+Signed-in users manage their security account address and optional general
+notification address at `/users/settings/email`. Changing the account address
+requires the current password and an enabled second factor. Changing the
+notification address requires the current password. A missing notification
+address uses the account address; removing it returns notifications to that
+fallback. Email verification is required only when configured and SMTP is
+available. While verification is pending, the previous address remains active.
+The link opens `/server/auth/verify/{token}`: GET displays a confirmation page,
+and its CSRF-protected POST consumes the one-time token and applies the pending
+address. Confirmation pages and responses use no-store and no-referrer headers.
+
 ## Browser and HTTP security
 
 All responses use the security headers defined by the server, including

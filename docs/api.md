@@ -95,8 +95,8 @@ listed discovery and direct aliases are unversioned.
 Public page APIs return the standard `{ "ok": true, "data": ... }` envelope.
 The privacy endpoint returns `summary`, `cookies`, `data`, `tracking`,
 `retention`, `third_party`, `ccpa`, and `content`. It reflects the live
-`server.privacy.*` deployment settings; `ccpa.applicable` follows
-`server.privacy.data.sold`, while `ccpa.user_opted_out` follows the request's
+`privacy.*` deployment settings; `ccpa.applicable` follows
+`privacy.data.sold`, while `ccpa.user_opted_out` follows the request's
 opt-out cookie. About and terms content use the resolved request language and
 substitute the documented page-content variables without rendering the body as
 HTML.
@@ -528,7 +528,7 @@ CSRF-protected forms to the matching step routes and works without JavaScript.
 | POST | `/api/{api_version}/server/{admin_path}/restart` | Server Admin | Restart server: body `{ "confirm": "RESTART" }` (the same typed word as the web form; anything else is `422`); answers `202` with the standard envelope `{ "ok": true, "data": { "restarting": true } }` and then exits. |
 | GET | `/api/{api_version}/server/{admin_path}/network` | Server Admin | Network overview: listeners (address, port, protocol), TLS state, trusted proxies, Tor and I2P status (the page's data). |
 | PATCH | `/api/{api_version}/server/{admin_path}/network` | Server Admin | Update `address`, `port` and `trusted_proxies`. The `additional` proxy list accepts IP or CIDR strings and replaces the existing additional list. |
-| GET | `/api/{api_version}/server/{admin_path}/privacy` | Server Admin | The `server.privacy.*` settings the page edits (consent text, `data.sold`, retention, cookie categories). |
+| GET | `/api/{api_version}/server/{admin_path}/privacy` | Server Admin | The `privacy.*` settings the page edits (consent text, `data.sold`, retention, cookie categories). |
 | PATCH | `/api/{api_version}/server/{admin_path}/privacy` | Server Admin | Update those settings (validated; an invalid value is rejected with `400 VALIDATION_FAILED`); the page form is `POST /server/{admin_path}/privacy` with the same fields. |
 | GET | `/api/{api_version}/server/{admin_path}/notifications` | Server Admin | The server-wide `notifications.*` policy the page edits. |
 | PATCH | `/api/{api_version}/server/{admin_path}/notifications` | Server Admin | Update that policy (validated; the page form is `POST /server/{admin_path}/notifications`). |
@@ -596,7 +596,6 @@ CSRF-protected forms to the matching step routes and works without JavaScript.
 | PATCH | `/api/{api_version}/server/{admin_path}/web/security` | Server Admin | Update security.txt. |
 | GET | `/api/{api_version}/server/{admin_path}/web/security/preview` | Server Admin | Preview security.txt. |
 | GET | `/api/{api_version}/server/{admin_path}/web/well-known` | Server Admin | Get the read-only well-known metadata: the supported entries, their source and status (there are no well-known settings). |
-| PATCH | `/api/{api_version}/server/{admin_path}/web/well-known` | Server Admin | Update the security.txt inputs used by the rendered well-known entry: canonical `contact` values and an RFC 3339 `expires` timestamp. These are security and contact settings; there are no well-known settings. |
 | GET | `/api/{api_version}/server/{admin_path}/web/well-known/preview/{name}` | Server Admin | Preview the exact rendered body for one well-known entry. |
 | GET | `/api/{api_version}/server/{admin_path}/pages` | Server Admin | Get all page settings. |
 | GET | `/api/{api_version}/server/{admin_path}/pages/about` | Server Admin | Get about page content. |

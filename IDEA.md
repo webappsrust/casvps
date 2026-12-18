@@ -167,10 +167,10 @@ Every POST below is a plain `application/x-www-form-urlencoded` HTML form protec
 | GET | `/users/settings/email` | Account and notification email settings | None | N/A |
 | POST | `/users/settings/email/account` | Change account email and send verification link | `email`, `current_password`, and when enabled `totp_code` | N/A |
 | POST | `/users/settings/email/notification` | Set notification email and send verification link | `email`, `current_password` | N/A |
-| POST | `/users/settings/email/notification/remove` | Remove notification email | No fields besides CSRF token and submit ID | N/A |
+| POST | `/users/settings/email/notification/remove` | Remove notification email | No fields besides the CSRF token | N/A |
 | POST | `/users/settings/email/use-account` | Use account email for notifications | Optional `use_account_email` checkbox | N/A |
 | GET | `/server/auth/verify/{token}` | Validate a pending email change without applying it | None | `GET /api/{api_version}/server/auth/verify/{token}` |
-| POST | `/server/auth/verify/{token}` | Apply a pending email change after mailbox confirmation | No fields besides CSRF token and submit ID | `POST /api/{api_version}/server/auth/verify/{token}` |
+| POST | `/server/auth/verify/{token}` | Apply a pending email change after mailbox confirmation | No fields besides the CSRF token | `POST /api/{api_version}/server/auth/verify/{token}` |
 | GET | `/users/settings/appearance` | Current user's appearance settings | None | `GET /api/{api_version}/users/settings/appearance` |
 | GET | `/users/security` | Current user's security settings hub | None | N/A |
 | GET | `/users/security/sessions` | Current user's active sessions | None | `GET /api/{api_version}/users/security/sessions` |
@@ -192,7 +192,7 @@ Every POST below is a plain `application/x-www-form-urlencoded` HTML form protec
 | GET | `/vms` | Visible virtual machines and workload forms | None | `GET /api/{api_version}/vms` |
 | GET | `/containers` | Visible containers and workload forms | None | `GET /api/{api_version}/containers` |
 | GET | `/workspaces` | Approved developer images and the caller's workspaces | None | `GET /api/{api_version}/workspace-images` and `GET /api/{api_version}/workspaces` |
-| POST | `/workspaces` | Create a workspace from an approved image | `image_id`, `name`, `runtime` (`docker` or `incus`), `cpus`, `memory_mb`, `disk_gb`, optional `host_id` | `POST /api/{api_version}/workspaces` |
+| POST | `/workspaces` | Create a workspace from an approved image | `image_id`, `name`, `runtime` (`docker` or `incus`), `cpus`, `memory_mb`, `disk_gb`, optional `host_id` (registered agent UUID, `agents.id`; empty means unassigned) | `POST /api/{api_version}/workspaces` |
 | POST | `/workspaces/{workspace_id}/operations` | Start, stop, or restart an owned workspace | `action` (`start`, `stop`, or `restart`) | `POST /api/{api_version}/workspaces/{workspace_id}/operations` |
 | POST | `/workspaces/{workspace_id}/console` | Open the workspace's declared console mode | `mode` is selected from the image's approved console descriptor; the server issues a short-lived session ticket | `POST /api/{api_version}/workspaces/{workspace_id}/console-sessions` |
 | GET | `/workspaces/{workspace_id}/console` | Browser WebSocket console session | One-time session ticket; workspace ownership is checked again at upgrade | `GET /api/{api_version}/workspaces/{workspace_id}/console` |

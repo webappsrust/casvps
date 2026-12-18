@@ -82,12 +82,11 @@ accepted only through signed policy instructions.
 
 Supported instruction types are `host_metrics`, `workload_lifecycle`,
 `workspace_create`, `workspace_delete`, and `workspace_console`, with their
-closed body schemas defined in [IDEA.md](../IDEA.md#agent). Workload and
-workspace instructions are checked again on the host. Their exact schemas are
-declared in the project `IDEA.md` under `Agent`. They never accept arbitrary
-command strings or host paths. Workspace console relay support requires the
-server-managed authenticated stream and fails closed when that transport is
-unavailable.
+closed body schemas defined under `Agent` in the repository's `IDEA.md`.
+Workload and workspace instructions are checked again on the host. They never
+accept arbitrary command strings or host paths. Workspace console relay
+support requires the server-managed authenticated stream and fails closed when
+that transport is unavailable.
 
 The agent buffers metric samples while the server is unavailable and reports
 them after reconnecting. Automatic updates are disabled by default. When

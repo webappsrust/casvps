@@ -45,7 +45,6 @@ rejected. Invalid values loaded from configuration fall back to
 | `/server/{admin_path}/users` | Managed resource-user accounts and assigned access, when this project feature is enabled. |
 | `/server/{admin_path}/workspace-registries` | Workspace image sources, refresh status, and image approval. |
 | `/server/{admin_path}/tokens` | Managed API credentials and expiry. |
-| `/server/{admin_path}/network` | Network services and trusted proxy settings. |
 | `/server/{admin_path}/monitoring` | Host, node, and workload status, metrics, checks, and alerts. |
 | `/server/{admin_path}/metrics` | Metrics dashboard and endpoint status. |
 | `/server/{admin_path}/backup` | Backup creation, retention, encryption, and restore. |
@@ -57,7 +56,11 @@ rejected. Invalid values loaded from configuration fall back to
 | `/server/{admin_path}/logs` | Access, error, and audit log views and downloads. `/logs/audit` is the searchable audit page. |
 | `/server/{admin_path}/compliance` | Compliance profiles, assessments, and breach workflows. |
 | `/server/{admin_path}/tracking` | Analytics provider settings and consent-aware tracking. |
-| `/server/{admin_path}/web` | Web settings, robots.txt, security.txt, and well-known entry previews. |
+| `/server/{admin_path}/web` | Web settings index. |
+| `/server/{admin_path}/web/robots` | robots.txt settings and preview. |
+| `/server/{admin_path}/web/security` | security.txt settings and preview. |
+| `/server/{admin_path}/web/well-known` | Read-only well-known metadata and previews. |
+| `/server/{admin_path}/pages` | Index of the five standard public pages. |
 | `/server/{admin_path}/pages/{about\|privacy\|contact\|help\|terms}` | Edit the named public content page. |
 | `/server/{admin_path}/admins` | The signed-in administrator's account and aggregate admin count. Admins cannot enumerate other admin accounts. |
 | `/server/{admin_path}/admins/invite` | Invite a server administrator. |

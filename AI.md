@@ -6748,6 +6748,8 @@ $RECYCLE.BIN/
 # Build output
 binaries/
 releases/
+# Older copies of this spec told CI to create this directory: it is never created now, and it is ignored so it can never be committed
+.ci-tmp/
 target/
 
 # Runtime volume data (NEVER commit)
@@ -6794,6 +6796,8 @@ volumes/
 # Build output (container builds from source)
 binaries/
 releases/
+# Never sent into an image build (see the .gitignore entry)
+.ci-tmp/
 target/
 
 # Tests (not needed in production image)

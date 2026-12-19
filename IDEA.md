@@ -102,7 +102,7 @@ Compose production and development files publish DNS UDP/TCP 53, DoT TCP 853, DH
 | /server/{admin_path}/system | System | Review host status and manage installation settings. | System health, capacity, network state, and system settings. |
 | /server/{admin_path}/users | Users | Let administrators manage resource-user accounts and permissions. | Account identity, role, enabled state, and assigned access. |
 | /server/{admin_path}/nodes | Cluster nodes | Review cluster membership and manage node membership. | Node identity, address, role, health, and join time. |
-| /server/{admin_path}/tokens | API tokens | Let administrators review, create, and revoke managed API tokens. | Token owner, scopes, creation time, and expiry; a new token is shown only at creation. |
+| /server/{admin_path}/security/tokens | Admin API tokens | Let each administrator list, revoke, and rotate only their own API tokens. Token creation and regeneration happen only through the signed-in administrator's profile-token action. | Own-token metadata only; a rotated token is shown once. |
 | /server/{admin_path}/certificates | Certificates | Review and manage certificates used by the installation. | Domain, certificate type, expiry, and renewal state. |
 | /server/{admin_path}/backup-jobs | Backup jobs | Create, review, update, and remove scheduled backup jobs. | Job name, schedule, source, destination, and enabled state. |
 | /server/{admin_path}/compliance | Compliance | Review and configure supported compliance profiles. | Profile state, settings, and assessment results. |
@@ -169,8 +169,8 @@ Every POST below is a plain `application/x-www-form-urlencoded` HTML form protec
 | POST | `/users/settings/email/notification` | Set notification email and send verification link | `email`, `current_password` | N/A |
 | POST | `/users/settings/email/notification/remove` | Remove notification email | No fields besides the CSRF token | N/A |
 | POST | `/users/settings/email/use-account` | Use account email for notifications | Optional `use_account_email` checkbox | N/A |
-| GET | `/server/auth/verify/{token}` | Validate a pending email change without applying it | None | `GET /api/{api_version}/server/auth/verify/{token}` |
-| POST | `/server/auth/verify/{token}` | Apply a pending email change after mailbox confirmation | No fields besides the CSRF token | `POST /api/{api_version}/server/auth/verify/{token}` |
+| GET | `/server/auth/verify/{token}` | Validate a pending email change without applying it | None | N/A |
+| POST | `/server/auth/verify/{token}` | Apply a pending email change after mailbox confirmation | No fields besides the CSRF token | `POST /api/{api_version}/server/auth/verify` with `{ "token": "{token}" }` |
 | GET | `/users/settings/appearance` | Current user's appearance settings | None | `GET /api/{api_version}/users/settings/appearance` |
 | GET | `/users/security` | Current user's security settings hub | None | N/A |
 | GET | `/users/security/sessions` | Current user's active sessions | None | `GET /api/{api_version}/users/security/sessions` |
@@ -252,6 +252,7 @@ Every POST below is a plain `application/x-www-form-urlencoded` HTML form protec
 | GET | `/server/{admin_path}/logs` | Review sanitized access, error, audit, security, or debug events | Optional `type`, `q`, `since`, `until`, `limit`, opaque `cursor`, and `refresh=0|1` | N/A |
 | GET | `/server/{admin_path}/logs/{type}` | Review a bounded newest-first log view with text and UTC time filters | Optional `q`, `since`, `until`, `limit`, and opaque `cursor` | N/A |
 | GET | `/server/{admin_path}/logs/{type}/download` | Download the configured active log file | None | N/A |
+| GET | `/server/{admin_path}/logs/{type}/export` | Download a filtered export as a streamed, no-store attachment; preserve stored lines and record `log.exported` with filters and entry count | Query `format`, optional `since`, `until`, `q`, and `limit` | `GET /api/{api_version}/server/{admin_path}/logs/{type}/export` |
 | POST | `/server/{admin_path}/logs/{type}/clear` | Clear a non-audit active log file | `confirm` must equal `CLEAR`; CSRF token and submit ID | N/A |
 | GET | `/server/{admin_path}/security` | Security policy overview | None | N/A |
 | GET | `/server/{admin_path}/security/keypair` | Review project security-report keypair metadata and export the public key when active | None | N/A |
@@ -315,7 +316,7 @@ Every POST below is a plain `application/x-www-form-urlencoded` HTML form protec
 | POST | `/server/{admin_path}/{admin_username}/profile/security/passkey/setup` | Start a session-bound WebAuthn registration challenge | `current_password` | `POST /api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/setup` |
 | POST | `/server/{admin_path}/{admin_username}/profile/security/passkey/register` | Complete passkey registration and show recovery keys once | `challenge_id`, `credential`, `name` | `POST /api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/register` |
 | POST | `/server/{admin_path}/{admin_username}/profile/security/passkey/{id}/delete` | Revoke one of the signed-in administrator's passkeys | `current_password` | `DELETE /api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/{id}` |
-| GET | `/server/auth/verify/{token}` | Validate a pending administrator email change without applying it | None | `GET /api/{api_version}/server/auth/verify/{token}` |
+| GET | `/server/auth/verify/{token}` | Validate a pending administrator email change without applying it | None | N/A |
 | POST | `/server/auth/verify/{token}` | Confirm and apply the pending administrator email change | No fields besides CSRF token and submit ID | `POST /api/{api_version}/server/auth/verify` with `{ "token": "{token}" }` |
 | GET | `/server/{admin_path}/network/geoip` | GeoIP databases, country policies, and operator-defined presets | None | `GET /api/{api_version}/server/{admin_path}/network/geoip` |
 | GET | `/server/{admin_path}/network/blocklists` | Blocklist policy, configured sources, and IP check result | Optional query `ip` | `GET /api/{api_version}/server/{admin_path}/network/blocklists` |
@@ -344,7 +345,7 @@ Every POST below is a plain `application/x-www-form-urlencoded` HTML form protec
 | GET | `/server/{admin_path}/networks` | Virtual networks and network forms | None | `GET /api/{api_version}/server/{admin_path}/networks` |
 | GET | `/server/{admin_path}/monitoring` | Monitoring alert rules and alert form | None | `GET /api/{api_version}/server/{admin_path}/monitoring/alerts` |
 | GET | `/server/{admin_path}/nodes` | Cluster node inventory | None | `GET /api/{api_version}/server/{admin_path}/nodes` |
-| GET | `/server/{admin_path}/tokens` | Managed token inventory and create/revoke forms | None | `GET /api/{api_version}/server/{admin_path}/tokens` |
+| GET | `/server/{admin_path}/security/tokens` | The signed-in administrator's API token inventory | None | `GET /api/{api_version}/server/{admin_path}/security/tokens` |
 | GET | `/server/{admin_path}/certificates` | Managed certificate inventory and forms | None | `GET /api/{api_version}/server/{admin_path}/certificates` |
 | GET | `/server/{admin_path}/backup-jobs` | Scheduled backup jobs and forms | None | `GET /api/{api_version}/server/{admin_path}/backup-jobs` |
 | GET | `/server/{admin_path}/compliance` | Compliance profile inventory and form | None | `GET /api/{api_version}/server/{admin_path}/compliance` |
@@ -377,8 +378,8 @@ Every POST below is a plain `application/x-www-form-urlencoded` HTML form protec
 | POST | `/storage/backups` | Create a VM backup | `source_type` (`vm`), `source_id`, optional `password` | `POST /api/{api_version}/storage/backups` |
 | POST | `/server/{admin_path}/monitoring/alerts` | Create a monitoring alert | `name`, `metric`, `operator`, `threshold`, `severity`, optional `enabled` | `POST /api/{api_version}/monitoring/alerts` |
 | POST | `/server/{admin_path}/users` | Create a pending resource-user account and show an activation link once when email delivery is unavailable | `username`, optional `email`, `role` (default `user`); the user chooses a password from the one-use link | `POST /api/{api_version}/server/{admin_path}/users` |
-| POST | `/server/{admin_path}/tokens` | Create an API token | `name`, `scope`, optional `expires_in_days` | `POST /api/{api_version}/server/{admin_path}/tokens` |
-| POST | `/server/{admin_path}/tokens/revoke` | Revoke an API token | `token_id`, `confirm` (the token name, typed) | `DELETE /api/{api_version}/server/{admin_path}/tokens/{token_id}` |
+| POST | `/server/{admin_path}/security/tokens/{token_id}/revoke` | Revoke the signed-in administrator's API token | No fields besides CSRF token and submit ID | `DELETE /api/{api_version}/server/{admin_path}/security/tokens/{token_id}` |
+| POST | `/server/{admin_path}/security/tokens/{token_id}/rotate` | Rotate the signed-in administrator's API token and show its replacement once | No fields besides CSRF token and submit ID | `POST /api/{api_version}/server/{admin_path}/security/tokens/{token_id}/rotate` |
 | POST | `/server/{admin_path}/certificates` | Request or register a certificate | `domain`, `cert_type`, `auto_renew` | `POST /api/{api_version}/server/{admin_path}/certificates` |
 | POST | `/server/{admin_path}/certificates/delete` | Remove a certificate | `cert_id`, `confirm` (the domain, typed) | `DELETE /api/{api_version}/server/{admin_path}/certificates/{cert_id}` |
 | POST | `/server/{admin_path}/backup-jobs` | Create a scheduled backup job | `name`, `schedule`, `source_type`, `source_id`, `destination` | `POST /api/{api_version}/server/{admin_path}/backup-jobs` |
@@ -538,9 +539,9 @@ These are the project-defined API operations for CasVPS. The template's own auth
 | DELETE | /api/{api_version}/server/{admin_path}/users/{user_id} | Server administrator | Remove an account. | User ID; returns operation result. |
 | GET | /api/{api_version}/server/{admin_path}/nodes | Server administrator | List cluster nodes. | No body; returns node identity, address, role, health, and join time. |
 | DELETE | /api/{api_version}/server/{admin_path}/nodes/{node_id} | Server administrator | Remove a cluster node. | Node ID; returns operation result. |
-| GET | /api/{api_version}/server/{admin_path}/tokens | Server administrator | List managed API tokens. | No body; returns token owner, scopes, creation, and expiry metadata. |
-| POST | /api/{api_version}/server/{admin_path}/tokens | Server administrator | Create an API token. | Name, scopes, optional lifetime; returns token and metadata. |
-| DELETE | /api/{api_version}/server/{admin_path}/tokens/{token_id} | Server administrator | Revoke an API token. | Token ID; returns operation result. |
+| GET | /api/{api_version}/server/{admin_path}/security/tokens | Server administrator | List the authenticated administrator's API tokens. | No body; returns only the caller's token metadata, never plaintext values or another administrator's records. |
+| DELETE | /api/{api_version}/server/{admin_path}/security/tokens/{token_id} | Server administrator | Revoke one of the authenticated administrator's API tokens. | Token ID; returns `204`, or the same `404` for a missing or differently owned ID. |
+| POST | /api/{api_version}/server/{admin_path}/security/tokens/{token_id}/rotate | Server administrator | Rotate one of the authenticated administrator's API tokens. | Token ID; returns the replacement token once with metadata and preserves its name, scopes, and expiry policy. |
 | GET | /api/{api_version}/server/{admin_path}/certificates | Server administrator | List managed certificates. | No body; returns certificate identity, type, expiry, and renewal state. |
 | POST | /api/{api_version}/server/{admin_path}/certificates | Server administrator | Request or register a certificate. | Domain, certificate type, renewal preference; returns certificate summary. |
 | DELETE | /api/{api_version}/server/{admin_path}/certificates/{cert_id} | Server administrator | Remove a managed certificate. | Certificate ID; returns operation result. |

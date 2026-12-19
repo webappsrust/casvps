@@ -6,32 +6,37 @@
 
 ## About
 
-CasVPS is a Linux-hosted virtualization management platform for homelabs and
+CasVPS is a Linux-based virtualization management platform for homelabs and
 larger server environments. It provides a browser interface and API for
-managing virtual machines, containers, storage, networking, and the hosts that
-run them.
+managing virtual machines, containers, storage, networking, and the machines
+that run them.
 
 ## Features
 
 - Create and operate virtual machines and containers.
 - Manage VM snapshots, guest images, virtual networks, storage, and backups.
-- Review host, cluster, workload, security, and service health.
-- Operate multiple virtualization hosts and manage workload placement.
-- Review the developer workspace image catalog and registry sources.
+- Review machine, cluster, workload, security, and service health.
+- Operate multiple virtualization machines and manage workload placement.
+- Create persistent developer workspaces from approved images, manage their
+  lifecycle, and open terminal, VNC/KasmVNC, or web IDE consoles through the
+  authenticated browser session.
+- Review workspace image catalogs and registry sources; administer agents on
+  remote machines that report metrics and perform signed, bounded workload
+  operations.
 - Use the browser interface, versioned API, or companion `casvps-cli` client.
 - Connect optional identity providers and operational integrations.
 
 ## Production
 
-CasVPS server hosts are supported on Linux x86_64 and aarch64. The host needs
+CasVPS server machines are supported on Linux x86_64 and aarch64. They need
 hardware virtualization support and access to `/dev/kvm` for KVM workloads.
 
 ### Docker Compose
 
 The production Compose file publishes the web service on host port 8006,
 forwarded to port 80 in the container. It also publishes DNS, DNS-over-TLS,
-DHCP, and TFTP ports required by the enabled network services. The host must
-run libvirt and grant the container's restricted service account access to its
+DHCP, and TFTP ports required by the enabled network services. The deployment
+machine must run libvirt and grant the container's restricted service account access to its
 socket; see the installation guide for the `LIBVIRT_GID` setup. It must also
 provide a layer-2-capable deployment for directly connected DHCP clients, or a
 DHCP relay for routed clients.
@@ -48,7 +53,7 @@ see the [all-in-one installation](docs/installation.md#all-in-one-container).
 
 ### Linux binary and system service
 
-Download the server binary for the host architecture from
+Download the server binary for the machine architecture from
 [GitHub Releases](https://github.com/webappsrust/casvps/releases). Follow the
 installation guide to install the binary and configure the supported Linux
 service manager. The standalone server binds its configured listeners and
@@ -97,6 +102,7 @@ route families and authentication model.
 
 - [Installation and deployment](docs/installation.md)
 - [Developer workspace catalog](docs/workspaces.md)
+- [Remote agent guide](docs/agent.md)
 - [Security guidance](docs/security.md)
 - [Integrations](docs/integrations.md)
 - [Translations](docs/translating.md)
@@ -131,8 +137,8 @@ own risk.
 - **Security:** The project follows security practices, but no software is
   guaranteed to be free of vulnerabilities.
 - **Production use:** Evaluate the software thoroughly before deploying it in
-  production. Virtualization management can affect host availability and guest
-  data; maintain independent backups and restrict access to trusted
+  production. Virtualization management can affect machine availability and
+  guest data; maintain independent backups and restrict access to trusted
   administrators.
 
 By using this software, you acknowledge that you have read and understood this

@@ -18,12 +18,22 @@ rejected. Invalid values loaded from configuration fall back to
 |------|---------|
 | `/server/{admin_path}` | Health summary, workload/node counts, and quick actions. |
 | `/server/{admin_path}/settings` | Server settings and effective configuration values. |
+| `/server/{admin_path}/system/config` | Current non-secret server configuration. |
+| `/server/{admin_path}/database` | Database connection settings and connection tests. |
+| `/server/{admin_path}/url` | Public URL and domain resolution settings. |
 | `/server/{admin_path}/branding` | Brand name, logo, favicon, colors, and metadata. |
+| `/server/{admin_path}/footer` | Edit custom footer HTML and review sanitized and rendered previews; its CSRF-protected `POST` action pairs with `PATCH /api/{api_version}/server/{admin_path}/footer`. |
+| `/server/{admin_path}/seo` | Search and social metadata settings. |
 | `/server/{admin_path}/network` | Listener and trusted proxy settings. |
 | `/server/{admin_path}/networks` | Virtual network configuration and attached workloads. |
 | `/server/{admin_path}/privacy` | Consent, privacy controls, and third-party service disclosures. |
 | `/server/{admin_path}/security` | Security overview and policy controls. |
+| `/server/{admin_path}/security/policy` | Edit the public disclosure policy as Markdown or restore the built-in default. |
+| `POST /server/{admin_path}/security/policy` | Save the Markdown from the policy editor; CSRF protected. |
+| `POST /server/{admin_path}/security/policy/reset` | Restore the built-in disclosure policy; a separate CSRF-protected form action with no extra fields. |
 | `/server/{admin_path}/security/settings` | Rate limits, account lockout, and IP blocking settings. |
+| `/server/{admin_path}/security/encryption` | Show the at-rest encryption-key version and last rotation time, and provide the sensitive-operation form for rotating the key. The form requires the current admin password, the exact confirmation `ROTATE`, and a 10–500 character reason. Rotation is refused while a previous key remains in its 30-day grace period or the server is degraded; successful rotation records `security.encryption_key_rotated` with the reason and request IP. The key itself is never displayed. |
+| `POST /server/{admin_path}/security/secrets/encryption_key/rotate` | CSRF-protected encryption-key rotation form action. It rechecks the current admin password, requires `confirm=ROTATE` and a 10–500 character reason, and redirects to the encryption page with success or an error category. |
 | `/server/{admin_path}/security/auth` | Password, MFA, sessions, and external identity overview. |
 | `/server/{admin_path}/security/auth/{oidc\|ldap\|saml}` | Provider list for one authentication type. Each has `/new` and `/{provider}` pages. |
 | `/server/{admin_path}/security/tokens` | Review, revoke, or rotate the signed-in administrator's own tokens. New tokens are issued from the administrator profile. |
@@ -31,42 +41,87 @@ rejected. Invalid values loaded from configuration fall back to
 | `/server/{admin_path}/security/firewall` | Read-only overview of rate limits, blocklists, and GeoIP protections. |
 | `/server/{admin_path}/security/allowlist` | Trusted addresses that bypass applicable IP controls. |
 | `/server/{admin_path}/security/blocked-ips` | Runtime IP blocks and block actions. |
+| `/server/{admin_path}/security/blocked-ips/{ip}` | Review one IP block and related audit events. |
 | `/server/{admin_path}/security/locked-accounts` | Locked accounts and unlock actions. |
-| `/server/{admin_path}/security/reports` | Security researcher report triage; detail pages are under `/{tracking_id}`. |
-| `/server/{admin_path}/security/keypair` | Security-report PGP key status, rotation, export, import, and removal. |
+| `/server/{admin_path}/security/events` | Security event history. |
+| `/server/{admin_path}/security/reports` | Researcher report triage. The list shows metadata only; opening `/{tracking_id}` decrypts the report body and researcher contact for that response and records an audit event. The detail page can update triage status, severity, researcher comment, disclosure date, and CVE ID. |
+| `/server/{admin_path}/security/keypair` | Security-report PGP key status, rotation, export, import, and removal. Also provides the installation-secret rotation form; it re-prompts for the current admin password, requires the exact confirmation `ROTATE` and a 10–500 character reason, and never displays the secret. A successful rotation re-encrypts the PGP private key, uses the new secret for future HMACs, retains the previous secret for 7 days for in-flight security IDs, and records `security.installation_secret_rotated` with the admin, request IP, and reason. Rotation is refused while a previous value remains in its grace period or the server is degraded. |
+| `POST /server/{admin_path}/security/secrets/installation_secret/rotate` | CSRF-protected installation-secret rotation action. It rechecks the current admin password and requires `confirm=ROTATE` plus a 10–500 character reason; success or categorized errors return to the Security Keypair page. |
 | `/server/{admin_path}/security/thanks` | Public security acknowledgments. |
 | `/server/{admin_path}/ssl` | HTTPS certificates, Let's Encrypt, and DNS challenge providers. |
-| `/server/{admin_path}/network/tor` | Tor status and hidden-service address. |
+| `/server/{admin_path}/network/tor` | Tor status and hidden-service address; includes no-JavaScript vanity search controls, current status/progress, saved candidates, and candidate apply actions. The current address stays active during a search, and a ready candidate triggers an administrator notification. |
+| `POST /server/{admin_path}/network/tor/vanity` | Start a vanity search with a 1–6 character lowercase base32 prefix (`a-z2-7`); CSRF-protected form paired with the API start operation. |
+| `POST /server/{admin_path}/network/tor/vanity/cancel` | Cancel the running search; saved candidates remain available. CSRF-protected form paired with the API DELETE operation. |
+| `POST /server/{admin_path}/network/tor/vanity/apply` | Apply the selected saved candidate's hidden `address` value; CSRF-protected form paired with the API apply operation. |
 | `/server/{admin_path}/network/i2p` | I2P status, activation, and address. |
 | `/server/{admin_path}/network/geoip` | GeoIP database and country policy. |
 | `/server/{admin_path}/network/blocklists` | Blocklist sources and update status. |
 | `/server/{admin_path}/nodes` | Cluster membership, node health, and node actions. |
-| `/server/{admin_path}/system` | Host status, capacity, network state, and installation settings. |
+| `/server/{admin_path}/nodes/add` | Generate a cluster join token or submit a node join request. |
+| `/server/{admin_path}/nodes/settings` | Configure this node's cluster identity. |
+| `/server/{admin_path}/nodes/remove` | Review this node's cluster identity before a leave action. The page currently has no leave action. |
+| `/server/{admin_path}/nodes/{node}` | Review one cluster node and its latest reported health. |
+| `/server/{admin_path}/agents` | Registered agents on remote machines, connection state, and reported health (when `Component: agent` is declared in IDEA.md). |
+| `/server/{admin_path}/agents/add` | Create a one-time agent enrollment token and display its command once. |
+| `/server/{admin_path}/agents/remove` | Select and confirm removal of an agent; this revokes its credential and removes metric history, but does not uninstall agent software. |
+| `/server/{admin_path}/agents/{name}` | Review agent identity, health, connection details, recent metrics, update its name/tags, or rotate its credential. |
+| `/server/{admin_path}/system` | Machine status, capacity, network state, and installation settings. |
 | `/server/{admin_path}/users` | Managed resource-user accounts and assigned access, when this project feature is enabled. |
+| `/server/{admin_path}/users/roles` | List custom resource-user roles; available when multi-user is enabled. |
+| `/server/{admin_path}/users/roles/{id}` | Inspect or edit one custom resource-user role; available when multi-user is enabled. |
+| `/server/{admin_path}/users/invites` | Issue and revoke resource-user invitations; available when multi-user is enabled. |
+| `/server/{admin_path}/moderation/users` | Search and review managed-user accounts; detail pages are under `/{id}` and provide account moderation actions. |
+| `/server/{admin_path}/moderation/orgs` | Search and review organizations, inspect details, and disable, enable, or soft-delete them. |
+| `/server/{admin_path}/moderation/orgs/{slug}` | Review organization details and run available moderation actions. |
+| `/server/{admin_path}/moderation/orgs/new` | Create an organization and select an existing active resource user as its owner; shown when creation is not disabled. |
+| `/server/{admin_path}/moderation/orgs/invites` | Issue and revoke organization creation codes; available in invite creation mode. |
+| `/server/{admin_path}/domains` | Review custom domains across owners and suspend, unsuspend, renew SSL, or force-delete a domain. |
+| `/server/{admin_path}/domains/{domain}` | Inspect a custom domain and its verification, status, and SSL state. |
 | `/server/{admin_path}/workspace-registries` | Workspace image sources, refresh status, and image approval. |
-| `/server/{admin_path}/tokens` | Managed API credentials and expiry. |
-| `/server/{admin_path}/monitoring` | Host, node, and workload status, metrics, checks, and alerts. |
+| `/server/{admin_path}/monitoring` | Review configured monitoring alert rules and create alert rules. Host and node measurements are available through the monitoring API routes. |
 | `/server/{admin_path}/metrics` | Metrics dashboard and endpoint status. |
 | `/server/{admin_path}/backup` | Backup creation, retention, encryption, and restore. |
+| `/server/{admin_path}/backup-jobs` | Review scheduled and completed backup jobs. |
 | `/server/{admin_path}/scheduler` | Scheduled tasks. Backup schedules are shared with the Backup page. |
+| `/server/{admin_path}/scheduler/{id}` | Scheduled task details and recent run history. |
 | `/server/{admin_path}/updates` | Release channel, update checks, apply, and restart actions. |
 | `/server/{admin_path}/email` | SMTP settings, endpoint availability, effective sender, and test delivery. |
 | `/server/{admin_path}/email/templates` | Localized default/custom notification templates, previews, resets, and test delivery. |
-| `/server/{admin_path}/notifications` | Server-wide notification policy. |
-| `/server/{admin_path}/logs` | Access, error, and audit log views and downloads. `/logs/audit` is the searchable audit page. |
-| `/server/{admin_path}/compliance` | Compliance profiles, assessments, and breach workflows. |
-| `/server/{admin_path}/tracking` | Analytics provider settings and consent-aware tracking. |
+| `/server/{admin_path}/email/templates/{name}` | Edit the selected notification template and its localized content. |
+| `/server/{admin_path}/notifications` | Server-wide notification policy, including the `notify.email.events_security_alert` email switch. Critical security alerts still go to enabled admins' personal notification centers; email delivery also requires working SMTP and a verified account email. |
+| `/server/{admin_path}/announcements` | Enable or disable site announcement banners and replace the announcement list; its CSRF-protected `POST` action pairs with `PATCH /api/{api_version}/server/{admin_path}/announcements`. |
+| `/server/{admin_path}/logs` | Access, server, error, audit, security, and debug log views and downloads. The Logs page also has a Log Settings panel for log formats, access custom formats, compression, and syslog, plus a format-test form that renders one built-in sample without writing a log or contacting a sink. Save settings with its CSRF-protected form; validation errors identify the rejected key. `/logs/audit` is the searchable audit page. |
+| `GET /server/{admin_path}/logs/{type}/export` | Download filtered log entries from the Logs page. The form carries the current search and time filters, selects `text`, `json`, or configured security-log `cef`, and caps the export at 100,000 entries. The download is streamed as a no-store attachment and audited as `log.exported`. |
+| `POST /server/{admin_path}/logs/settings` | Save the Log Settings panel on the Logs page. The form covers access, server, error, audit, security, and debug formats; access custom-format strings; compression; and syslog enablement, debug forwarding, address, transport, app name, facility, TLS peer verification, and TLS file names. Changes are validated, saved, hot-reloaded without a restart, and audited as `config.updated` with changed keys but no secret values. |
+| `POST /server/{admin_path}/logs/test-format` | Render a sample entry for the selected log kind and format; the CSRF-protected form returns to the Logs page with the rendered line or a validation error. |
+| `/server/{admin_path}/logs/audit` | Search and filter audit events. |
+| `/server/{admin_path}/logs/security/fail2ban` | Generate and preview the Fail2ban filter and jail files for the operator to install; the page does not change Fail2ban or the firewall and returns `409` with an explanation when the security log format is not `fail2ban`. |
+| `GET /server/{admin_path}/logs/security/fail2ban/download?part=filter\|jail` | Download one generated Fail2ban filter or jail file. |
+| `/server/{admin_path}/compliance` | Review supported compliance standards and their enabled states; toggle one standard with a CSRF-protected form, alongside compliance assessments and breach workflows. The form pairs with `PATCH /api/{api_version}/server/{admin_path}/compliance/standards`. |
+| `/server/{admin_path}/audit-logs` | Review compliance audit logs. |
+| `/server/{admin_path}/certificates` | Review managed certificates. |
+| `/server/{admin_path}/tracking` | Not currently mounted. |
 | `/server/{admin_path}/web` | Web settings index. |
 | `/server/{admin_path}/web/robots` | robots.txt settings and preview. |
 | `/server/{admin_path}/web/security` | security.txt settings and preview. |
 | `/server/{admin_path}/web/well-known` | Read-only well-known metadata and previews. |
 | `/server/{admin_path}/pages` | Index of the five standard public pages. |
 | `/server/{admin_path}/pages/{about\|privacy\|contact\|help\|terms}` | Edit the named public content page. |
-| `/server/{admin_path}/admins` | The signed-in administrator's account and aggregate admin count. Admins cannot enumerate other admin accounts. |
-| `/server/{admin_path}/admins/invite` | Invite a server administrator. |
+| `/server/{admin_path}/admins` | The signed-in administrator's account, aggregate admin count, own invitations, and forms to invite or manage a known administrator. Admins cannot enumerate other admin accounts. |
+| `POST /server/{admin_path}/admins/invite` | Create an administrator invitation; the one-time invitation URL is shown on the response page. |
+| `POST /server/{admin_path}/admins/invites/{id}/revoke` | Revoke an invitation created by the signed-in administrator. |
+| `POST /server/{admin_path}/admins/manage` | Manage an administrator by typed username with `disable`, `enable`, or `delete`; deletion requires typing the username again. Unknown and unauthorized targets receive the same generic result. |
 | `/server/{admin_path}/{admin_username}/profile` | Own profile, password, and token actions; security is under `/profile/security`. |
+| `/server/{admin_path}/{admin_username}/profile/security` | Own administrator two-factor and recovery status. |
+| `/server/{admin_path}/{admin_username}/profile/security/totp/setup` | Set up authenticator-based two-factor authentication. |
+| `/server/{admin_path}/{admin_username}/profile/security/passkey/setup` | Set up a passkey. |
+| `POST /server/{admin_path}/{admin_username}/profile/security/passkey/{id}/rename` | Rename one of the signed-in administrator's passkeys using `name`; CSRF-protected and paired with `PATCH /api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/{id}`. |
 | `/server/{admin_path}/{admin_username}/preferences` | Own appearance and notification preferences. |
-| `/server/{admin_path}/{admin_username}/notifications` | Own notification center. |
+| `/server/{admin_path}/{admin_username}/notifications` | The signed-in administrator's own notification history, including critical security alerts and ready Tor vanity candidates; supports marking one or all as read and clearing that history after confirmation. Clearing does not remove audit events. |
+| `POST /server/{admin_path}/{admin_username}/notifications/{notification_id}/read` | Mark one of the signed-in administrator's notifications as read; CSRF-protected. |
+| `POST /server/{admin_path}/{admin_username}/notifications/read-all` | Mark all of the signed-in administrator's notifications as read; CSRF-protected. |
+| `POST /server/{admin_path}/{admin_username}/notifications/clear` | Clear the signed-in administrator's notification history after entering `CLEAR`; CSRF-protected. Audit events remain. |
+| `/server/{admin_path}/{admin_username}/notifications/preferences` | Own notification delivery preferences. |
 | `/server/{admin_path}/maintenance` | Read-only maintenance diagnostics, open deterministic recovery incidents, and links to existing resource controls. |
 | `/server/{admin_path}/info` | Version, runtime environment, and dependency information. |
 
@@ -74,11 +129,22 @@ Feature-dependent pages appear only when their feature is enabled. CasVPS
 workload pages such as `/vms`, `/containers`, and `/storage` are outside the
 admin path and enforce resource ownership and role permissions.
 
+## Organization moderation API
+
+Server Admins can use the browser moderation pages and REST API to
+list and inspect organizations, create one with an existing active resource
+user as its initial owner, disable or re-enable it, soft-delete it, and issue
+or revoke organization-creation codes. These endpoints are under
+`/api/{api_version}/server/{admin_path}/moderation/orgs`; request fields,
+pagination, status codes, and retention behavior are documented in the
+[API reference](api.md#organization-moderation). Creation and invitation pages
+are shown according to the configured organization-creation mode.
+
 ## Accounts and permissions
 
 The first-run setup creates the primary Server Admin. A Server Admin manages
-the installation, host, cluster, security, and all workloads. Resource-user
-accounts are scoped to assigned workloads; they cannot use host-wide controls
+the installation, machine, cluster, security, and all workloads. Resource-user
+accounts are scoped to assigned workloads; they cannot use machine-wide controls
 or access another user's resources. The server keeps administrator identities
 separate from resource-user identities. Admin privacy rules prevent listing
 or viewing other administrator accounts; invitation management is scoped to
@@ -115,6 +181,14 @@ admin session and CSRF token; setup forms use the setup token and CSRF after
 the initial token-entry form. See [API reference](api.md) for routes and
 response formats.
 
+Agent enrollment and administration are available in the browser at
+`/server/{admin_path}/agents` and through the bearer API at
+`/api/{api_version}/server/{admin_path}/agents`. The browser pages are mounted
+only when `Component: agent` is declared in IDEA.md. The add page shows the
+generated credential once; the detail page can rotate it, and removal revokes
+it without uninstalling the remote agent. See the [agent guide](agent.md)
+for enrollment and remote-machine setup.
+
 ## Operations
 
 - **Nodes:** join/remove nodes only through the cluster workflow; inspect node
@@ -127,13 +201,18 @@ response formats.
   the service.
 - **Security:** review audit events and security findings; use allowlists and
   blocklists deliberately because they affect access to the management plane.
+  Rotate `installation_secret` from the Security Keypair page when needed.
+  The CLI command `casvps --maintenance secret rotate installation_secret`
+  uses the same rotation service; it requires root or `server.token`, a typed
+  secret-name confirmation, and a 10–500 character reason. CLI rotation records
+  the actor as `cli:root` or `cli:server.token` with `source_ip=local`.
 - **Maintenance:** the page is diagnostic and read-only. It does not toggle
   maintenance mode; self-healing or an operator repair followed by restart
   clears the condition.
 - **Recovery incidents:** review the incident type, last observed time,
   bounded automatic VM restart outcome, and sanitized operator guidance on the
   Maintenance page. Use the linked node, VM, or certificate page for follow-up.
-  Recovery does not migrate workloads, change guest resources, alter host
+  Recovery does not migrate workloads, change guest resources, alter machine
   interfaces, or delete snapshots and disks.
 
 All destructive actions require a deliberate confirmation. Browser mutations

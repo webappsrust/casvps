@@ -45,6 +45,12 @@ The link opens `/server/auth/verify/{token}`: GET displays a confirmation page,
 and its CSRF-protected POST consumes the one-time token and applies the pending
 address. Confirmation pages and responses use no-store and no-referrer headers.
 
+Critical security alerts are stored in the personal WebUI notification center
+for each enabled Server Admin. Email alerts use the `security_alert` template
+and the verified account email; delivery requires the server-wide
+`notify.email.events_security_alert` setting and available SMTP. These controls
+do not suppress the WebUI notification.
+
 ## Browser and HTTP security
 
 All responses use the security headers defined by the server, including
@@ -68,6 +74,7 @@ credentials are sensitive operational data.
 | `GET /server/healthz` | Public HTML health page with only public-safe status. |
 | `GET /api/{api_version}/server/healthz` | Public JSON health response. It exposes operational health and cluster state without credentials or private configuration. |
 | `GET /server/security` | Public security overview with reporting instructions and the current security.txt contact channels. |
+| `GET /server/privacy` | Public privacy information from the live privacy and tracking settings. The CCPA opt-out control and form are shown only when `privacy.data.sold` is true; configured privacy-page extension content is language-resolved and sanitized before rendering. |
 | `GET /server/security/policy` | Public coordinated-disclosure policy. |
 | `GET /server/security/thanks` | Public researcher acknowledgments. |
 | `GET /server/contact?security_id={id}` | Public vulnerability report form when the short-lived security ID is valid. Without a valid ID, the regular contact form is shown. |
@@ -75,6 +82,7 @@ credentials are sensitive operational data.
 | `GET /api/{api_version}/server/security` | Public JSON view of reporting contacts, expiry, policy, thanks, and available PGP key metadata. |
 | `GET /api/{api_version}/server/security/policy` | Public JSON disclosure policy. |
 | `GET /api/{api_version}/server/security/thanks` | Public JSON acknowledgments. |
+| `GET /api/{api_version}/server/privacy` | Catalog-mounted public JSON privacy response. Its `ccpa` object is present only when `data.sold` is true; its `extension` is language-resolved sanitized HTML, never the configured source. |
 
 Repository vulnerabilities should be reported through the repository's
 private vulnerability reporting channel. For a deployed CasVPS instance,

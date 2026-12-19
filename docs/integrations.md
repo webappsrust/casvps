@@ -35,6 +35,13 @@ nonce, PKCE verifier, RelayState, assertions, and one-time codes are bound to
 short-lived server transactions; clients must not invent or reuse those
 values.
 
+An OIDC provider configured with `backchannel_logout: true` may send a
+server-to-server `POST /server/auth/oidc/{provider}/backchannel-logout` with
+`Content-Type: application/x-www-form-urlencoded` and one `logout_token`
+field. CasVPS verifies the signed token and rejects a repeated `jti`; success
+revokes matching local cookie sessions and returns an empty, no-store `200`.
+The endpoint is unavailable (`404`) while the provider option is off.
+
 External provider endpoints are mounted only when the corresponding provider
 is enabled. MFA follows the normal login contract and may return a partial
 token that must be completed with the 2FA endpoint.

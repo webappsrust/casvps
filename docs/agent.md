@@ -1,15 +1,21 @@
-# CasVPS host agent
+# CasVPS agent
 
-The CasVPS agent runs directly on each managed virtualization host other
-than the server's own host. It reports host metrics and accepts only the
-project's bounded, signed workload instructions. It does not expose a listener
-or a remote shell.
+The CasVPS agent runs directly on each managed remote virtualization machine
+except the machine running the server. It reports machine metrics and accepts
+only the project's bounded, signed workload instructions. It does not expose
+a listener or a remote shell.
 
-## Enroll a host
+## Enroll a remote machine
 
-Create an agent token from the server's agent administration flow, then run
-the generated command on the target host. The token is supplied on standard
-input and is never a command-line argument:
+In the server admin panel, open `/server/{admin_path}/agents/add`, choose an
+optional agent name and tags, and select a registration window (`1 hour`,
+`24 hours`, `7 days`, or no limit). The add page displays the generated token
+and command once. The token can register one agent during that window; after
+registration it remains the agent's credential until revoked or rotated.
+
+Run the generated command on the target machine. It supplies the token on standard
+input instead of passing it as a command-line argument. You can also enter a
+token manually without putting it in shell history:
 
 ```bash
 read -r -s -p 'Agent enrollment token: ' AGENT_TOKEN
@@ -25,21 +31,21 @@ successful enrollment it saves the token in `agent.yml` with owner-only
 permissions. Keep the configuration directory accessible only to the agent
 owner.
 
-The agent accepts admin (`adm_`) and user (`usr_`) scoped tokens. Organization
-tokens and organization routes are not enabled by this project. Production
-connections to non-loopback servers require HTTPS; HTTP is accepted only in
-development or debug mode.
+The agent accepts only admin (`adm_`) and user (`usr_`) scoped tokens. It
+rejects organization-scoped credentials, and this project does not mount
+organization-scoped agent routes. Production connections to non-loopback
+servers require HTTPS; HTTP is accepted only in development or debug mode.
 
 ## Commands
 
 | Command | Purpose |
 |---------|---------|
-| `casvps-agent` | Enroll when needed, then collect and report host metrics. |
+| `casvps-agent` | Enroll when needed, then collect and report machine metrics. |
 | `casvps-agent status` or `casvps-agent --status` | Show local registration and heartbeat health; exits nonzero when unregistered or stale. |
 | `casvps-agent test` | Verify server connectivity and authenticated policy access. |
 | `casvps-agent register` | Register using configured credentials, prompting for a missing server URL or token in an interactive terminal. |
 | `casvps-agent --update check` | Check for an eligible agent release without installing it. |
-| `casvps-agent --update yes` | Install an eligible release and restart through the service manager. |
+| `casvps-agent --update yes` | Install an eligible release after checksum verification, then exit so an installed service manager can restart it. |
 
 Common options are `--config DIR`, `--data DIR`, `--log DIR`, `--server URL`,
 `--token-file PATH`, `--mode production|development|debug`, `--debug`,
@@ -48,13 +54,18 @@ Common options are `--config DIR`, `--data DIR`, `--log DIR`, `--server URL`,
 from standard input; a file token source must be owned by the agent user and
 not readable by group or others.
 
-On Linux, root defaults are `/etc/webappsrust/casvps` for configuration,
-`/var/lib/webappsrust/casvps` for data, and `/var/log/webappsrust/casvps` for
-logs. A non-root invocation uses the corresponding directories under the
-user's home directory. macOS uses `/Library/Application Support/webappsrust/casvps`
-for configuration and data and `/Library/Logs/webappsrust/casvps` for logs.
-Windows uses `%PROGRAMDATA%\webappsrust\casvps` with `data` and `logs`
-subdirectories. Override these directories with the flags above.
+Default directories are:
+
+| Platform and user | Configuration | Data | Logs |
+|---|---|---|---|
+| Linux, root | `/etc/webappsrust/casvps` | `/var/lib/webappsrust/casvps` | `/var/log/webappsrust/casvps` |
+| Linux, non-root | `~/.config/webappsrust/casvps` | `~/.local/share/webappsrust/casvps` | `~/.local/log/webappsrust/casvps` |
+| macOS, root | `/Library/Application Support/webappsrust/casvps` | `/Library/Application Support/webappsrust/casvps/data` | `/Library/Logs/webappsrust/casvps` |
+| macOS, non-root | `~/Library/Application Support/webappsrust/casvps` | `~/Library/Application Support/webappsrust/casvps` | `~/Library/Logs/webappsrust/casvps` |
+| Windows, system account | `%PROGRAMDATA%\webappsrust\casvps` | `%PROGRAMDATA%\webappsrust\casvps\data` | `%PROGRAMDATA%\webappsrust\casvps\logs` |
+| Windows, user account | `%APPDATA%\webappsrust\casvps` | `%LOCALAPPDATA%\webappsrust\casvps` | `%LOCALAPPDATA%\webappsrust\casvps\log` |
+
+Override these directories with the flags above.
 Configuration layers are `agent.yml` followed by alphabetically ordered
 `agent.d/*.yml` and `agent.d/*.yaml` overrides. Both the files and directory
 must be private to the agent owner.
@@ -76,15 +87,15 @@ leaves the active settings in place.
 
 The agent polls the authenticated policy endpoint and verifies each Ed25519
 envelope against a public key pinned at registration. It persists its last
-applied sequence and signing-key set in `{data_dir}/db/agent.db`. Replayed, expired, malformed, unsigned,
-or foreign-agent instructions are rejected. Key rotation and revocation are
-accepted only through signed policy instructions.
+applied sequence and signing-key set in `{data_dir}/db/agent.db`. Replayed,
+expired, malformed, unsigned, or foreign-agent instructions are rejected. Key
+rotation and revocation are accepted only through signed policy instructions.
 
 Supported instruction types are `host_metrics`, `workload_lifecycle`,
 `workspace_create`, `workspace_delete`, and `workspace_console`, with their
 closed body schemas defined under `Agent` in the repository's `IDEA.md`.
-Workload and workspace instructions are checked again on the host. They never
-accept arbitrary command strings or host paths. Workspace console relay
+Workload and workspace instructions are checked again on the target machine.
+They never accept arbitrary command strings or system paths. Workspace console relay
 support requires the server-managed authenticated stream and fails closed when
 that transport is unavailable.
 
@@ -93,3 +104,32 @@ them after reconnecting. Automatic updates are disabled by default. When
 enabled, updates are fetched from the authenticated server endpoint and
 installed only after the downloaded binary matches the server-published
 SHA-256 digest.
+
+### Downloaded agent binaries
+
+The server does not build or fetch agent releases. The operator, container
+image, or package provisions release assets in `{data_dir}/agent/`: one
+`{project_name}-agent-{os}-{arch}[.exe]` file per platform, a shared
+`version.txt`, and a standard `sha256.txt` manifest. The server publishes an
+asset only when its manifest entry exists and the recomputed SHA-256 matches.
+The supported platform values are `linux-amd64`, `linux-arm64`,
+`darwin-amd64`, `darwin-arm64`, `windows-amd64`, `windows-arm64`, and
+`freebsd-amd64`.
+
+Downloads use `GET /api/{api_version}/server/{admin_path}/agents/agent/binaries/{artifact}`
+for an admin-owned agent, or
+`GET /api/{api_version}/users/agents/agent/binaries/{artifact}` for a
+user-owned agent. Both require `Authorization: Bearer {agent_token}` with
+scope `agent` and a matching owner type. User download routing exists only
+when both the Agent and Users components are enabled. `{artifact}` is the
+exact `{project_name}-agent-{platform}` stem without a filename extension.
+Success streams `application/octet-stream` with an attachment
+`Content-Disposition` and a SHA-256 `ETag`; the on-disk Windows filename has
+the `.exe` extension.
+
+Missing, invalid, expired, or unregistered agent credentials return `401`;
+using an agent token with the wrong owner type returns `403`. A disabled user
+route, unsupported artifact, absent/unverified binary, or binary changed
+since cataloging returns `404`. The client downloads over HTTPS with its
+agent token and verifies the digest advertised by autodiscovery before
+installing an update.

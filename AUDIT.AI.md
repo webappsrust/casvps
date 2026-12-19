@@ -6,7 +6,7 @@ Started: 2026-12-06T00:00:00-05:00
 - [x] `src/services/email.rs`: configured and autodetected SMTP now share cached handshake-backed availability, and TLS `auto` follows the connection port with certificate checks.
 
 ## Pass 2: Code Quality
-- [ ] Smart recovery/storage, virtualization/service control, cluster resource discovery, compliance PDF export, and system backup recovery contain production TODO/stub paths; fixes assigned to scoped workers.
+- [x] `SecurityManager::send_security_alert` now persists per-enabled-admin notifications and sends the registered security-alert template to verified account emails when the preference and SMTP availability permit; sensitive context is redacted, and caller-visible delivery failures are preserved. Source regressions cover redaction and DDoS address omission; primary verification remains pending in `TODO.AI.md`. The unused no-op `ServiceController::generate_all_configs` and `reload_services` methods were removed. The earlier broad finding naming smart recovery/storage, virtualization/service control, cluster resource discovery, compliance PDF export, and system backup recovery was stale as a TODO/stub claim: the searched files no longer contain TODO/FIXME/HACK/todo!/unimplemented! markers, and compliance PDF export has a concrete PDF writer. Other PART-specific behavior still requires the exhaustive spec review below.
 
 ## Pass 3: Logic
 - [x] `src/services/email.rs`: runtime availability now retains a successful autodetected endpoint for all send paths.

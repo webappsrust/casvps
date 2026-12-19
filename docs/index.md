@@ -36,8 +36,9 @@ are supported as guests where licensing and platform requirements permit.
 - [CLI](cli.md) — commands, TUI/GUI setup, authentication, and updates.
 - [Agent](agent.md) — host enrollment, configuration, health reporting, and signed workload instructions.
 - [API reference](api.md) — CasVPS REST routes and Proxmox compatibility.
-- [Developer workspaces](workspaces.md) — workspace image catalog and
-  currently available API operations.
+- [Developer workspaces](workspaces.md) — approved image catalogs, persistent
+  workspace lifecycle, local and remote console relays, and the authenticated
+  web proxy.
 - [Administrator guide](admin.md) — administration pages and operations.
 - [Security](security.md) — authentication, security reporting, public
   endpoints, and the well-known namespace.

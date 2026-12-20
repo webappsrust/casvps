@@ -12764,6 +12764,8 @@ A start as a regular user (step 9) runs steps 2 and 3 for its own paths on every
 
 **The server binary handles ALL initialization. No external scripts needed.**
 
+**Order rule for every ordered list of this specification (the startup steps, the schema step, shutdown, update and restore flows).** A step uses only what an earlier step has already produced: a directory, a file, a mode, a configuration value, a table, a column, a listener, a secret. Before a step is written or moved, list what it reads and which step produces it; when the producer comes later, the step moves after it. An order error is never retried, ignored or repaired by a second pass. Every ordered sequence has a test that runs it from (a) an empty installation and (b) an installation of the previous release (an older schema, missing files, wrong modes) and asserts a clean start, because an order bug shows only on the shape the author did not start from.
+
 ```
 PHASE 1: Parse and handle immediate-exit flags (NO startup)
 ──────────────────────────────────────────────────────────
@@ -16984,41 +16986,53 @@ See **Database Schema for Configuration** section in PART 5 for full table defin
 **No migration files. No version tracking. All schema changes are idempotent and run on every startup.**
 
 ```rust
-/// Runs on startup — creates tables and applies updates.
-/// Safe to run multiple times (idempotent).
+/// Runs on startup: four phases, always in this order, each idempotent.
 pub async fn ensure_schema(db: &sqlx::PgPool) -> anyhow::Result<()> {
-    // 1. Create tables (idempotent)
-    for stmt in CREATE_STATEMENTS {
+    // Phase 1: create the missing tables, a referenced table before the tables that reference it
+    for stmt in CREATE_TABLES {
         sqlx::query(stmt).execute(db).await?;
     }
 
-    // 2. Apply schema updates (idempotent)
-    for stmt in SCHEMA_UPDATES {
+    // Phase 2: add the columns that a table created by an older release lacks
+    for stmt in ADD_COLUMNS {
         match sqlx::query(stmt).execute(db).await {
             Ok(_) => {}
             Err(e) if is_column_exists_error(&e) => {}
-            Err(e) => return Err(anyhow::anyhow!("schema update: {}", e))
+            Err(e) => return Err(anyhow::anyhow!("add column: {}", e))
         }
+    }
+
+    // Phase 3: data migrations and constraint rebuilds (they read the columns of phase 2)
+    migrate_data(db).await?;
+
+    // Phase 4: indexes, views and triggers (they name the columns of phase 2)
+    for stmt in CREATE_INDEXES {
+        sqlx::query(stmt).execute(db).await?;
     }
 
     Ok(())
 }
 
-/// Schema updates — each statement is idempotent
-const SCHEMA_UPDATES: &[&str] = &[
-    // v1.1.0 - Add org_visibility column
-    "ALTER TABLE users ADD COLUMN org_visibility INTEGER NOT NULL DEFAULT 1",
-
-    // v1.2.0 - Add index for performance
-    "CREATE INDEX IF NOT EXISTS idx_users_visibility ON users(visibility)",
-
-    // v1.3.0 - Add new table
+/// Phase 1 statements — v1.3.0 adds the table user_notes
+const CREATE_TABLES: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS user_notes (
         id BIGSERIAL PRIMARY KEY,
         user_id BIGINT NOT NULL,
         body TEXT NOT NULL,
         created_at TIMESTAMPTZ DEFAULT NOW()
     )",
+];
+
+/// Phase 2 statements — a repeat is ignored by is_column_exists_error
+const ADD_COLUMNS: &[&str] = &[
+    // v1.1.0 - Add org_visibility column
+    "ALTER TABLE users ADD COLUMN org_visibility INTEGER NOT NULL DEFAULT 1",
+];
+
+/// Phase 4 statements — each is idempotent through IF NOT EXISTS
+const CREATE_INDEXES: &[&str] = &[
+    // v1.2.0 - Add index for performance
+    "CREATE INDEX IF NOT EXISTS idx_users_visibility ON users(visibility)",
 ];
 
 /// Returns true if the error is "column already exists"
@@ -17040,7 +17054,7 @@ fn is_column_exists_error(err: &sqlx::Error) -> bool {
 | **Defaults required** | New columns must have `DEFAULT` or be nullable |
 | **No renames of a project's own columns** | Add new column, migrate data in app code, deprecate old ("Handling Column Renames"). The one exception is a column this specification itself renames to its canonical name ("Canonical Column Renames") |
 | **Existing key types stay** | A primary key's type is never converted. A database created with another key type for a table (for example a text `scheduler_history.id`) keeps it; fresh databases use the canonical definition, and code treats such a key as an opaque value read through the driver, never as an integer it computes. A column that REFERENCES such a key (`password_resets.user_id`, `password_history.account_id`, a session's or token's owner id, every column that names an account) follows the referenced key: it is created with the stored key type of the table it references (TEXT in an upgraded database whose account key is TEXT, INTEGER in a fresh one, as the DDL shows) and stores the value unchanged. API contracts that name a numeric id (`user.id`, `admins.id`, `user_id`, a `{id}` path value) apply to the STORED key type: a JSON or path integer in a fresh database, the stored text value in an upgraded database whose key is TEXT; the server never converts a key, parses an id by the column's declared type and answers `404` for a value of the wrong shape. **Polymorphic owner pairs** (`user_type` with `user_id`, `account_kind` with `account_id`: the MFA tables, `password_history` and every table that names an admin or a user by such a pair) point at two tables, so they follow the key of BOTH: INTEGER in a fresh database, and in an upgraded database where the admin key or the user key is stored as TEXT the column is created `TEXT` (`VARCHAR(255)` on a remote driver) and holds the integer's decimal text or the opaque text unchanged. Code takes the key from the owner row as an opaque value, binds that stored form and never casts in SQL |
-| **Order inside one migration run** | Create missing tables first, then `ADD COLUMN` for every column the canonical schema added to a table that already exists, and only then create indexes, constraints and anything else that names those columns. `CREATE TABLE IF NOT EXISTS` never alters an existing table, so a statement that names a new column (an index, a view, a default) before its `ADD COLUMN` fails with "no such column" on every upgraded database. Each step checks the table's column list before it acts, so the run is idempotent |
+| **Order of the schema step** | Four phases, always in this order, at every start: (1) create the missing tables (`CREATE TABLE IF NOT EXISTS`), a table that other tables reference before those tables (this specification's own tables before the project's tables that reference them; a foreign key inside one database file; a logical reference to another file has no order); (2) `ADD COLUMN` for every column the canonical schema added to a table that already exists; (3) data migrations, key and hash rewrites and the transactional rebuilds, which read the columns of phase 2; (4) indexes, unique indexes, views and triggers, which name those columns. `CREATE TABLE IF NOT EXISTS` never alters an existing table, so a statement that names a new column (an index, a view, a default) before its `ADD COLUMN` fails with "no such column" on every upgraded database. **The listings of this specification show a table's indexes right below its `CREATE TABLE` for reading; they are NOT a script order.** The schema step takes every `CREATE INDEX`, `CREATE UNIQUE INDEX`, view and trigger out of the listing and runs it in phase 4, never in the statement list of its table (for example `idx_admin_sessions_idp` names `idp_sid`, a column that an upgraded `admin_sessions` gets in phase 2). Each step checks the table's column list before it acts, so the run is idempotent. **Test:** a schema test builds a database from the previous release's table shapes (each column added since left out), runs the schema step twice and asserts that both runs succeed and that every canonical column and index exists afterwards |
 | **Upgrades never need an operator command** | Every migration, including the legacy-key and rename migrations below, runs automatically in the schema step at every start and finishes on its own. Startup never refuses to start and never prints "run this command first": a container that exits on an upgrade restarts forever. A migration that truly cannot proceed logs ONE error naming the table and the statement, and the server starts degraded (`maintenance` status) rather than exiting. The one exception is the one-time adoption of an installation that predates this template ("Canonical Column Renames"): the adopting project writes it, the maintainer runs it ONCE by hand with the old binary STOPPED and before the first start of the new binary, and it lies outside this guarantee because no upgrade of a project built on this template ever needs it |
 | **Comments in code** | Note version that introduced each change |
 

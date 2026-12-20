@@ -228,10 +228,10 @@ served OpenAPI document includes catalog metadata for the principal VM,
 container, network, storage, monitoring, authentication, user-token, workspace,
 agent, organization, custom-domain, and administrator resource routes, plus the Proxmox compatibility
 endpoints.
-Catalogued operations have generated identifiers, declared path parameters,
-an access requirement, and common status responses. The document is still
-incomplete: it does not yet cover every mounted route, and most operations
-still need handler-specific request and response schemas.
+The served OpenAPI document is the canonical machine-readable contract for
+catalog-mounted REST operations. This guide adds operator-facing explanations
+and request examples; consult the served document for each operation's current
+parameters, request and response schemas, and availability metadata.
 
 ## OpenAPI and GraphQL
 
@@ -244,17 +244,12 @@ type. There is no YAML representation and neither `.yaml` nor `.json` suffix
 is supported. The interactive viewer is `/server/docs/swagger`.
 
 The committed JSON snapshot is generated from the utoipa annotations and the
-shared route catalog in `src/swagger/`. Each build writes a candidate under
-`$PROJECT_TMP_DIR/runs/{run-id}/generated-api/` and fails if it differs from
-the committed snapshot. Runtime serves the embedded snapshot and adds
-configuration-dependent route metadata. The shared route catalog and
-annotations include the administrative log-format test, compliance-standard
-GET/PATCH operations, passkey rename, security-report list/detail/triage, and
-operator security-policy GET/PUT/DELETE operations, but the committed JSON
-snapshot has not yet been refreshed to include all current catalog operations.
-Its generic responses cover common HTTP outcomes only; consult the route
-inventory above for endpoint-specific request and response behavior. Full
-generated schema parity is not yet available.
+shared route catalog in `src/swagger/`. Runtime serves the embedded snapshot
+and applies configuration-dependent route metadata so disabled optional
+operations are omitted. Builds compare a generated candidate with the
+committed snapshot and fail on drift. This guide describes important route
+contracts in prose; the served OpenAPI document remains the machine-readable
+reference for operation schemas and mounted-route metadata.
 
 The catalog-mounted GraphQL transport is served at
 `/api/{api_version}/server/graphql` with GET and POST, and at `/api/graphql`
@@ -368,7 +363,7 @@ are rejected after expiry.
 | GET | /api/{api_version}/server/{admin_path}/moderation/users/{id} | Server administrator (multi-user enabled) | Read a moderated user. | User ID; returns the user view allowed by admin privacy rules. |
 | DELETE | /api/{api_version}/server/{admin_path}/moderation/users/{id} | Server administrator (multi-user enabled) | Delete a user. | `{ "confirm": true, "username": "…", "reason": "…" }`; requires explicit confirmation and reason. |
 | GET | /api/{api_version}/server/{admin_path}/nodes | Server administrator | List cluster nodes. | No body; returns node identity, address, role, health, and join time. |
-| DELETE | /api/{api_version}/server/{admin_path}/nodes/{node_id} | Server administrator | Remove a cluster node. | Node ID; returns operation result. |
+| POST | /api/{api_version}/server/{admin_path}/nodes/leave | Server administrator | Remove this node from the cluster. | Typed confirmation; returns operation result. |
 | GET | /api/{api_version}/server/{admin_path}/certificates | Server administrator | List managed certificates. | No body; returns certificate identity, type, expiry, and renewal state. |
 | POST | /api/{api_version}/server/{admin_path}/certificates | Server administrator | Request or register a certificate. | Domain, certificate type, renewal preference; returns certificate summary. |
 | DELETE | /api/{api_version}/server/{admin_path}/certificates/{cert_id} | Server administrator | Remove a managed certificate. | Certificate ID; returns operation result. |
@@ -420,9 +415,9 @@ are rejected after expiry.
 | GET | /api/{api_version}/storage/backups | Server administrator | List available backups. | Optional filters; returns backup and restore-point summaries. |
 | POST | /api/{api_version}/storage/backups | Server administrator | Create a backup operation. | Source and backup options; returns operation or backup summary. |
 | GET | /api/{api_version}/monitoring | Server administrator | Query a bounded Prometheus-shaped matrix. Optional Unix-second `start` (default `end - 300`), `end` (default current time), and `step` (default 15; valid 1–86,400) are accepted; the range is at most 31 days and `end` cannot be more than 30 seconds in the future. Returns one current sample for CPU usage, memory usage, total memory, and available memory, with the selected range metadata; it does not return stored historical samples. Invalid bounds return `422`. |
-| GET | /api/{api_version}/monitoring/prometheus | Monitoring bearer credential | Machine-only Prometheus text exposition. Requires `Authorization: Bearer` matching `server.metrics.auth.tokens.prometheus`; missing or invalid credentials return `401`. |
+| GET | /api/{api_version}/monitoring/prometheus | Monitoring bearer credential | Machine-only Prometheus text exposition. Requires `Authorization: Bearer` matching `metrics.prometheus.token`; missing or invalid credentials return `401`. |
 | GET | /api/{api_version}/monitoring/status | Server administrator | Read current system status in `data`: `cpu_usage`, `memory_usage`, `disk_usage`, `network_rx`, `network_tx`, `vm_count`, `container_count`, and `uptime`. Network counters currently return `0`. |
-| GET | /api/{api_version}/monitoring/nodes/{node_id}/metrics | Server administrator | Read node metrics. The local node returns CPU, memory, and uptime values; an unknown node returns `404`, while a registered remote node whose metrics are not locally available returns `503`. |
+| GET | /api/{api_version}/monitoring/nodes/{node_id}/metrics | Server administrator | Read node metrics in cluster mode. Standalone SQLite deployments return `409`; in cluster mode, an unknown node returns `404` and a registered remote node whose metrics are not locally available returns `503`. |
 | GET | /api/{api_version}/monitoring/alerts | Server administrator | List configured alert rules as an array with `alert_id`, `name`, `metric`, `operator`, `threshold`, `severity`, `enabled`, and `created_at`; there are no list filters. |
 | POST | /api/{api_version}/monitoring/alerts | Server administrator with write scope | Create an alert with `{ "name", "metric", "operator", "threshold", "severity", "enabled?" }`. Metrics are `cpu_usage_percent`, `memory_usage_percent`, or `disk_usage_percent`; operators are `gt`, `gte`, `lt`, `lte`, or `eq`; severity is `info`, `warning`, or `critical`; `enabled` defaults to `true`. Names must be 1–120 characters without control characters and unique. Success returns the created alert in the standard envelope; duplicate names return `409`, invalid definitions return `422`. |
 | GET | /api2/json/version | Compatibility API client | Read compatibility API version information. | Returns version and release identifiers. |

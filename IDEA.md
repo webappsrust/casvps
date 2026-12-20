@@ -538,7 +538,7 @@ These are the project-defined API operations for CasVPS. The template's own auth
 | PUT | /api/{api_version}/server/{admin_path}/users/{user_id} | Server administrator | Change account settings or permissions. | User ID and changed account fields; returns updated account summary. |
 | DELETE | /api/{api_version}/server/{admin_path}/users/{user_id} | Server administrator | Remove an account. | User ID; returns operation result. |
 | GET | /api/{api_version}/server/{admin_path}/nodes | Server administrator | List cluster nodes. | No body; returns node identity, address, role, health, and join time. |
-| DELETE | /api/{api_version}/server/{admin_path}/nodes/{node_id} | Server administrator | Remove a cluster node. | Node ID; returns operation result. |
+| POST | /api/{api_version}/server/{admin_path}/nodes/leave | Server administrator | Remove this node from the cluster. | Typed confirmation; returns operation result. |
 | GET | /api/{api_version}/server/{admin_path}/security/tokens | Server administrator | List the authenticated administrator's API tokens. | No body; returns only the caller's token metadata, never plaintext values or another administrator's records. |
 | DELETE | /api/{api_version}/server/{admin_path}/security/tokens/{token_id} | Server administrator | Revoke one of the authenticated administrator's API tokens. | Token ID; returns `204`, or the same `404` for a missing or differently owned ID. |
 | POST | /api/{api_version}/server/{admin_path}/security/tokens/{token_id}/rotate | Server administrator | Rotate one of the authenticated administrator's API tokens. | Token ID; returns the replacement token once with metadata and preserves its name, scopes, and expiry policy. |

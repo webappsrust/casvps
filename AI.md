@@ -6989,7 +6989,7 @@ edition = "2021"
 
 ## Required Rust Libraries
 
-**All libraries MUST produce a fully static binary via the musl target. Pure Rust is preferred; a crate that vendors C code is allowed when it is statically linked and the release binary passes the static check ("Musl Static Build Rule"), and `ring` and `aws-lc-rs` are pre-granted as the `rustls` crypto providers.**
+**All libraries MUST produce a fully static binary via the musl target. Pure Rust is preferred; a crate that vendors C code is allowed when it is statically linked and the release binary passes the static check ("Musl Static Build Rule"), and `aws-lc-rs` is pre-granted as the `rustls` crypto provider (`ring` is deprecated by `rustls`, has no ML-KEM and is not used).**
 
 ### Database Drivers
 
@@ -7139,7 +7139,7 @@ async fn open_db(path: &str) -> Result<SqlitePool, sqlx::Error> {
 sqlx = { version = "0.9", features = ["sqlite", "runtime-tokio", "migrate"] }
 ```
 
-**SQLx features and the SQLite binding.** SQLx 0.9 has no `runtime-tokio-rustls` feature: the runtime is `runtime-tokio` and TLS is chosen separately (`tls-rustls-ring-webpki`, needed only for the PostgreSQL and MySQL drivers). SQLx 0.9 accepts any `libsqlite3-sys` from 0.30.1 up to (not including) 0.41, so a stale `Cargo.lock` can keep a vulnerable one: the lockfile MUST resolve `libsqlite3-sys` 0.39.0 or newer (the fix for RUSTSEC-2026-0459, SQLite 3.54), and `cargo deny check advisories` fails the build otherwise. Pin it with `cargo update -p libsqlite3-sys`; never ignore the advisory and never stay on SQLx 0.8, which resolves 0.30.1.
+**SQLx features and the SQLite binding.** SQLx 0.9 has no `runtime-tokio-rustls` feature: the runtime is `runtime-tokio` and TLS is chosen separately (`tls-rustls-aws-lc-rs`, the `rustls` provider with ML-KEM and the web PKI root certificates, needed only for the PostgreSQL and MySQL drivers; the `ring` variants are not used). SQLx 0.9 accepts any `libsqlite3-sys` from 0.30.1 up to (not including) 0.41, so a stale `Cargo.lock` can keep a vulnerable one: the lockfile MUST resolve `libsqlite3-sys` 0.39.0 or newer (the fix for RUSTSEC-2026-0459, SQLite 3.54), and `cargo deny check advisories` fails the build otherwise. Pin it with `cargo update -p libsqlite3-sys`; never ignore the advisory and never stay on SQLx 0.8, which resolves 0.30.1.
 
 ### libSQL Driver
 
@@ -7258,7 +7258,7 @@ panic = "unwind"
 
 [dependencies]
 # Database drivers
-sqlx = { version = "0.9", features = ["sqlite", "postgres", "mysql", "runtime-tokio", "tls-rustls-ring-webpki", "migrate"] }
+sqlx = { version = "0.9", features = ["sqlite", "postgres", "mysql", "runtime-tokio", "tls-rustls-aws-lc-rs", "migrate"] }
 # libSQL/Turso (remote)
 libsql = "*"
 # MSSQL
@@ -18106,7 +18106,7 @@ The root secret all other derived material hangs off. Without it, in-flight HMAC
 
 | Use | Today | Risk | Required now | Moves when |
 |-----|-------|------|--------------|------------|
-| TLS key exchange | X25519 | A recorded session can be decrypted later | Rust: `rustls` with the `aws-lc-rs` provider and its `prefer-post-quantum` feature (`X25519MLKEM768` first, classical groups after it), on the listener and on every outbound client. The `ring` provider has no ML-KEM and `rustls` has deprecated it. `aws-lc-rs` vendors C, which the static-binary rule allows because its test is the binary: every release target still passes the static check ("Static Binary Rule"). It builds with the C compiler already in the toolchain image, without cmake and without the `fips` feature | Now |
+| TLS key exchange | X25519 | A recorded session can be decrypted later | Rust: `rustls` with the `aws-lc-rs` provider and its `prefer-post-quantum` feature (`X25519MLKEM768` first, classical groups after it), on the listener and on every outbound client. The `ring` provider has no ML-KEM and `rustls` has deprecated it. `aws-lc-rs` vendors C, which the static-binary rule allows because its test is the binary: every release target still passes the static check ("Static Binary Rule"). It builds with the C compiler already in the toolchain image, without cmake and without the `fips` feature. Every crate that brings its own TLS uses the same provider: `sqlx` with `tls-rustls-aws-lc-rs`, `hickory-proto` with `dnssec-aws-lc-rs`, `reqwest` with `rustls-tls-webpki-roots-no-provider` (the app installs the provider once at start with `rustls::crypto::aws_lc_rs::default_provider().install_default()`), so the dependency tree has no `ring`: `cargo tree -i ring` prints nothing. This set was built together in `casjaysdev/rust:latest` as a `static-pie` musl binary with no `NEEDED` entry | Now |
 | TLS certificates (ACME) | Whatever the CA issues (RSA or ECDSA) | Forgery matters only once a quantum computer exists; nothing recorded is exposed | Nothing is pinned: the ACME client installs what the CA issues, and no code names a certificate algorithm | CAs issue post-quantum certificates and browsers accept them |
 | Security-report PGP keypair ("GPG Keypair Management") | Ed25519 + Curve25519 | Reports stay encrypted to it for the retention period, so they can be harvested | Keep it. The rotation already re-encrypts every stored body to the new key, so a move is a rotation | The project's OpenPGP library implements the OpenPGP post-quantum composite keys (ML-KEM with X25519, ML-DSA with Ed25519) |
 | Agent signed instructions ("Server-to-Agent Instructions") | Ed25519 (`alg: ed25519`) | Forgeable once a quantum computer exists | The envelope already names `alg` and `kid`; the agent accepts a closed list of algorithms. A post-quantum signature is added as a NEW `alg` value, introduced by a `key_rollover` signed with the current key, never by changing what `ed25519` means | The project's library ships a stable ML-DSA |
@@ -26502,7 +26502,7 @@ zone "example.com" {
 };
 ```
 
-**Rust:** the provider is built in on `hickory-net` (the UPDATE client; Hickory 0.26 moved it out of `hickory-client`, which gets no further releases) and `hickory-proto` with the `dnssec-ring` feature (`ring`, which builds for static musl), and they sign the TSIG with `hmac-sha256.`, `hmac-sha384.` and `hmac-sha512.`. Hickory's TSIG does not implement `hmac-sha224.`, `hmac-sha1.` or `hmac-md5.sig-alg.reg.int.`, and `gss-tsig.` (Kerberos) needs a system Kerberos library: none of the four is available in the Rust build, and `dns_credentials` that name one are rejected with the error `rfc2136: {algorithm} is not available in this build` (for example `rfc2136: gss-tsig is not available in this build`). The project does not write an HMAC fallback for the legacy algorithms; a peer that only speaks them needs the Go build or a SHA-2 key. This is the only difference from the Go build.
+**Rust:** the provider is built in on `hickory-net` (the UPDATE client; Hickory 0.26 moved it out of `hickory-client`, which gets no further releases) and `hickory-proto` with the `dnssec-aws-lc-rs` feature (`aws-lc-rs`, which builds static), and they sign the TSIG with `hmac-sha256.`, `hmac-sha384.` and `hmac-sha512.`. Hickory's TSIG does not implement `hmac-sha224.`, `hmac-sha1.` or `hmac-md5.sig-alg.reg.int.`, and `gss-tsig.` (Kerberos) needs a system Kerberos library: none of the four is available in the Rust build, and `dns_credentials` that name one are rejected with the error `rfc2136: {algorithm} is not available in this build` (for example `rfc2136: gss-tsig is not available in this build`). The project does not write an HMAC fallback for the legacy algorithms; a peer that only speaks them needs the Go build or a SHA-2 key. This is the only difference from the Go build.
 
 **See PART 36: CUSTOM DOMAINS for user/org custom domain support (optional per-project feature).**
 
@@ -47173,6 +47173,8 @@ docker run --rm \
     # Debug interactively...
   "
 ```
+
+**Bash in a container.** Alpine-based images (`alpine`, `python:alpine`, `node:alpine`) ship only the BusyBox `sh`, so a script with `#!/bin/bash`, `bash -c`, arrays, `[[ ]]` or `set -o pipefail` fails there. A container that runs such a script uses a Debian-based image that has bash (`python:slim`, `node:slim`, `debian:stable-slim`) or installs it first (`apk add --no-cache bash`); a one-line POSIX `sh -c` check needs neither. A test image is chosen for the interpreter its scripts need, never for size.
 
 **Integration Tests:**
 
@@ -74956,7 +74958,7 @@ make docker
 
 - [ ] No hardcoded credentials in code
 - [ ] Passwords hashed with Argon2id (NEVER bcrypt for a new hash; a legacy bcrypt hash is only verified, then rehashed) — use `argon2` crate
-- [ ] Post-quantum readiness: 256-bit symmetric keys and hash outputs, hybrid TLS key exchange negotiated (in Rust: `rustls` with `aws-lc-rs`, and the static check passes), an algorithm name on every signed or encrypted object ("Post-Quantum Readiness")
+- [ ] Post-quantum readiness: 256-bit symmetric keys and hash outputs, hybrid TLS key exchange negotiated (in Rust: `rustls` with `aws-lc-rs`, `cargo tree -i ring` prints nothing, and the static check passes), an algorithm name on every signed or encrypted object ("Post-Quantum Readiness")
 - [ ] Session tokens are cryptographically random (`rand::rngs::OsRng`)
 - [ ] Session expiration enforced
 - [ ] CSRF protection on all forms

@@ -1052,7 +1052,7 @@ The `release` job already has `contents: write` to push assets — this covers t
 |------|-------------|
 | **SQLite default** | `{db_dir}/server.db` and `{db_dir}/users.db` (see PART 4 for platform-specific paths) |
 | **Password hashing** | Argon2id for every stored hash - NEVER bcrypt for a new hash (an existing legacy bcrypt hash is only verified, then immediately rehashed to Argon2id, PART 11) |
-| **Post-quantum** | 256-bit symmetric keys and hashes stay; TLS key exchange is hybrid `X25519MLKEM768`; signatures and the PGP keypair move when the libraries are stable ("Post-Quantum Readiness") |
+| **Post-quantum** | 256-bit symmetric keys and hashes stay; TLS key exchange is hybrid `X25519MLKEM768` (in Rust through the documented exception that the static-binary rule requires); signatures and the PGP keypair move when the libraries are stable ("Post-Quantum Readiness") |
 | **Valkey/Redis** | Every app supports it for caching/clustering |
 
 ## CLI Rules
@@ -1517,7 +1517,7 @@ paths:
 | Question | Answer | Reference |
 |----------|--------|-----------|
 | What password hash? | Argon2id (NEVER bcrypt for a new hash; legacy bcrypt is verify-then-rehash only) | PART 11 |
-| Is it quantum-safe? | Symmetric keys and hashes stay (256-bit); TLS key exchange is hybrid; signatures follow the libraries ("Post-Quantum Readiness") | PART 11 |
+| Is it quantum-safe? | Symmetric keys and hashes stay (256-bit); TLS key exchange is hybrid (in Rust through the documented exception that the static-binary rule requires); signatures follow the libraries ("Post-Quantum Readiness") | PART 11 |
 | Where is Dockerfile? | `docker/Dockerfile` (NEVER root) | PART 27 |
 | Static binary? | ALWAYS (musl target, no dynamic linking) | PART 7 |
 | Premium features? | NEVER (all features free) | PART 1 |
@@ -18104,7 +18104,7 @@ The root secret all other derived material hangs off. Without it, in-flight HMAC
 
 | Use | Today | Risk | Required now | Moves when |
 |-----|-------|------|--------------|------------|
-| TLS key exchange | X25519 | A recorded session can be decrypted later | Negotiate the hybrid `X25519MLKEM768` with a client that offers it. Rust: `rustls` with its `prefer-post-quantum` feature (`X25519MLKEM768` first, classical groups after it), on the listener and on every outbound client; a client built on another TLS stack follows the same rule | Now |
+| TLS key exchange | X25519 | A recorded session can be decrypted later | Rust: the `ring` provider of `rustls` has no ML-KEM, and the `aws-lc-rs` provider (the `prefer-post-quantum` feature) vendors a large C library, which the static-binary rule does not pre-grant (only `ring` is pre-granted in the Rust build rules). The hybrid is therefore enabled only by a documented per-project exception in IDEA.md and LICENSE.md: `rustls` with `aws-lc-rs` and `prefer-post-quantum`, statically linked into the musl binary with no system library at runtime, or a pure-Rust provider once the project accepts its maturity. Without the exception the build keeps `ring` and X25519, and the gap is listed in `TODO.AI.md`; the exception is never made silently | Now |
 | TLS certificates (ACME) | Whatever the CA issues (RSA or ECDSA) | Forgery matters only once a quantum computer exists; nothing recorded is exposed | Nothing is pinned: the ACME client installs what the CA issues, and no code names a certificate algorithm | CAs issue post-quantum certificates and browsers accept them |
 | Security-report PGP keypair ("GPG Keypair Management") | Ed25519 + Curve25519 | Reports stay encrypted to it for the retention period, so they can be harvested | Keep it. The rotation already re-encrypts every stored body to the new key, so a move is a rotation | The project's OpenPGP library implements the OpenPGP post-quantum composite keys (ML-KEM with X25519, ML-DSA with Ed25519) |
 | Agent signed instructions ("Server-to-Agent Instructions") | Ed25519 (`alg: ed25519`) | Forgeable once a quantum computer exists | The envelope already names `alg` and `kid`; the agent accepts a closed list of algorithms. A post-quantum signature is added as a NEW `alg` value, introduced by a `key_rollover` signed with the current key, never by changing what `ed25519` means | The project's library ships a stable ML-DSA |
@@ -18113,7 +18113,7 @@ The root secret all other derived material hangs off. Without it, in-flight HMAC
 
 **Algorithm agility.** Every stored or transmitted object that depends on an algorithm names it: `enc:v1:` for encrypted values, `alg` and `kid` for signatures, `$argon2id$` for password hashes. A verifier accepts a closed list and rejects any other name. A new algorithm is a new value; an existing value never changes its meaning. A post-quantum algorithm is used as a HYBRID with the classical one (both must hold) until the standards and the libraries have settled. No project implements its own post-quantum cryptography.
 
-**Test.** A TLS test starts the listener, connects with a client that offers `X25519MLKEM768` and asserts that group is negotiated; a second connection from a client offering only classical groups succeeds. The test fails when a configuration removes the hybrid group.
+**Test.** A TLS test starts the listener, connects with a client that offers `X25519MLKEM768` and asserts that group is negotiated; a second connection from a client offering only classical groups succeeds. The test fails when a configuration removes the hybrid group. In a Rust project without the exception above, the first assertion is replaced by the gap recorded in `TODO.AI.md`, and the test asserts that the classical connection works.
 
 ## Security Headers
 
@@ -74439,7 +74439,7 @@ make docker
 | Argon2id | Password hashing |
 | SHA-256 | Token hashing, checksums |
 | Ed25519 | Signing (if needed) |
-| ML-KEM hybrid (`X25519MLKEM768`) | TLS key exchange, from the TLS library's default ("Post-Quantum Readiness") |
+| ML-KEM hybrid (`X25519MLKEM768`) | TLS key exchange; in Rust only through the documented exception of "Post-Quantum Readiness" (the static-binary rule) |
 | AES-256-GCM | Encryption (if needed) |
 
 **File Locations:**
@@ -74952,7 +74952,7 @@ make docker
 
 - [ ] No hardcoded credentials in code
 - [ ] Passwords hashed with Argon2id (NEVER bcrypt for a new hash; a legacy bcrypt hash is only verified, then rehashed) — use `argon2` crate
-- [ ] Post-quantum readiness: 256-bit symmetric keys and hash outputs, hybrid TLS key exchange negotiated, an algorithm name on every signed or encrypted object ("Post-Quantum Readiness")
+- [ ] Post-quantum readiness: 256-bit symmetric keys and hash outputs, hybrid TLS key exchange negotiated (in Rust: or the documented exception and the recorded gap), an algorithm name on every signed or encrypted object ("Post-Quantum Readiness")
 - [ ] Session tokens are cryptographically random (`rand::rngs::OsRng`)
 - [ ] Session expiration enforced
 - [ ] CSRF protection on all forms

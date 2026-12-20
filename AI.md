@@ -1052,7 +1052,7 @@ The `release` job already has `contents: write` to push assets — this covers t
 |------|-------------|
 | **SQLite default** | `{db_dir}/server.db` and `{db_dir}/users.db` (see PART 4 for platform-specific paths) |
 | **Password hashing** | Argon2id for every stored hash - NEVER bcrypt for a new hash (an existing legacy bcrypt hash is only verified, then immediately rehashed to Argon2id, PART 11) |
-| **Post-quantum** | 256-bit symmetric keys and hashes stay; TLS key exchange is hybrid `X25519MLKEM768` (in Rust through the documented exception that the static-binary rule requires); signatures and the PGP keypair move when the libraries are stable ("Post-Quantum Readiness") |
+| **Post-quantum** | 256-bit symmetric keys and hashes stay; TLS key exchange is hybrid `X25519MLKEM768` (in Rust through `rustls` with `aws-lc-rs`); signatures and the PGP keypair move when the libraries are stable ("Post-Quantum Readiness") |
 | **Valkey/Redis** | Every app supports it for caching/clustering |
 
 ## CLI Rules
@@ -1517,7 +1517,7 @@ paths:
 | Question | Answer | Reference |
 |----------|--------|-----------|
 | What password hash? | Argon2id (NEVER bcrypt for a new hash; legacy bcrypt is verify-then-rehash only) | PART 11 |
-| Is it quantum-safe? | Symmetric keys and hashes stay (256-bit); TLS key exchange is hybrid (in Rust through the documented exception that the static-binary rule requires); signatures follow the libraries ("Post-Quantum Readiness") | PART 11 |
+| Is it quantum-safe? | Symmetric keys and hashes stay (256-bit); TLS key exchange is hybrid (in Rust through `rustls` with `aws-lc-rs`); signatures follow the libraries ("Post-Quantum Readiness") | PART 11 |
 | Where is Dockerfile? | `docker/Dockerfile` (NEVER root) | PART 27 |
 | Static binary? | ALWAYS (musl target, no dynamic linking) | PART 7 |
 | Premium features? | NEVER (all features free) | PART 1 |
@@ -3710,6 +3710,8 @@ Spec version: {line count or hash}
 **Never build, run, or test project toolchains directly on the host.** All builds, test runs, and debugging steps that could affect host state (installing packages, changing network config, running `systemctl`, `mount`, `reboot`, `iptables`, or similar) MUST run inside a container, VM, chroot, or network namespace — see the Build & Execution hierarchy (QEMU/KVM > Incus > Docker > host) elsewhere in this file.
 
 If a requested action would run a forbidden command on the host, AI MUST refuse and explain the container/VM alternative rather than executing it directly.
+
+**Host files are never written, replaced or deleted (NON-NEGOTIABLE).** No AI action, script, test or build step creates, overwrites, moves or deletes a file under a system path: `/usr`, `/bin`, `/sbin`, `/lib`, `/lib64`, `/etc`, `/var`, `/opt` or `/boot` (on current systems `/bin`, `/sbin` and `/lib` are symlinks into `/usr`, so a write to `/bin/x` replaces `/usr/bin/x`). Outside the project directory and the project temp tree (`$PROJECT_TMP_DIR`) nothing is written unless the task names that path; the product's own install on a person's machine is its install path, never AI or development work. A test that needs a fake command (`uname`, `curl`, `git`, a mock server) writes it ONLY into a directory it created with `mktemp -d` under the project temp tree, puts that directory first on `PATH` for the child process alone, and removes it on exit. Every such script starts with `set -u` and checks the directory before its first write: it is non-empty, it is an existing directory, and its resolved path (`realpath`) lies under the project temp tree, never `/`, `/usr`, `/bin` or `/etc`; a failed check aborts before any write. A system file reported as modified (`rpm -V`, `dpkg -V`) is reported to the user at once and never repaired silently.
 
 ## Code Style Rules
 
@@ -6987,7 +6989,7 @@ edition = "2021"
 
 ## Required Rust Libraries
 
-**All libraries MUST be pure Rust and produce a fully static binary via the musl target.**
+**All libraries MUST produce a fully static binary via the musl target. Pure Rust is preferred; a crate that vendors C code is allowed when it is statically linked and the release binary passes the static check ("Musl Static Build Rule"), and `ring` and `aws-lc-rs` are pre-granted as the `rustls` crypto providers.**
 
 ### Database Drivers
 
@@ -7229,7 +7231,7 @@ libsql = "*"
 | `redis` < v0.23 | Old import path / API | `redis` latest |
 | Any crate requiring dynamic linking on musl | Breaks static builds | Find statically linkable alternative |
 
-**Musl Static Build Rule:** All crates must compile cleanly with `--target x86_64-unknown-linux-musl`. If a crate requires dynamic linking or a system C library, find a pure Rust alternative or don't use it. The rule covers the code that ships in the binary. Procedural macros, `build.rs` scripts and their build-dependencies are HOST tools, not part of the runtime target: they build and run on the image's dynamic musl host (they cannot be static, and need no `--target`), so a proc-macro crate such as `askama_derive` or `thiserror` is allowed; only the binary they help produce must be static ("Test host and static linking").
+**Musl Static Build Rule:** All crates must compile cleanly with `--target x86_64-unknown-linux-musl`. If a crate requires dynamic linking or a system C library, find a pure Rust alternative or don't use it; a crate that vendors its C code and links it statically is allowed. **Static check (every release target).** On Linux musl, `readelf -d` shows no `NEEDED` entry and `readelf -l` shows no interpreter (a `static-pie` or statically linked ELF). A Windows executable imports only system DLLs (`KERNEL32`, `ADVAPI32`, `bcrypt`, `ntdll` and the `api-ms-win-*` Universal CRT forwarders), never a mingw runtime DLL or a third-party DLL. macOS and BSD follow the platform lines of the single-static-binary rule. A crate that vendors C is allowed when the release binary of every target passes this check; it was verified in `casjaysdev/rust:latest` for `rustls` with `aws-lc-rs` and `prefer-post-quantum` (`x86_64-unknown-linux-musl` static-pie, `aarch64-unknown-linux-musl` statically linked through `cargo zigbuild`, `x86_64-pc-windows-gnu` with system DLLs only; `aarch64-pc-windows-gnullvm` built, its imports not checked). The rule covers the code that ships in the binary. Procedural macros, `build.rs` scripts and their build-dependencies are HOST tools, not part of the runtime target: they build and run on the image's dynamic musl host (they cannot be static, and need no `--target`), so a proc-macro crate such as `askama_derive` or `thiserror` is allowed; only the binary they help produce must be static ("Test host and static linking").
 
 **No exception needed for SAML:** the `saml` crate (danielkov/saml) is pure Rust with no C-library dependency, so SAML-enabled builds stay fully static musl like every other feature — see the maturity note in the Authentication table above instead.
 
@@ -11344,7 +11346,7 @@ pub fn from_env() {
 | Assets | Embedded using `rust-embed` |
 | Dependencies | None at runtime |
 | Build | `cargo --config .cargo/release-paths.toml build --release --target x86_64-unknown-linux-musl` |
-| Libraries | Pure Rust only (no unsafe FFI to C) |
+| Libraries | Pure Rust preferred; vendored C only when statically linked and the release binary passes the static check |
 
 ## Default Behavior
 
@@ -18104,7 +18106,7 @@ The root secret all other derived material hangs off. Without it, in-flight HMAC
 
 | Use | Today | Risk | Required now | Moves when |
 |-----|-------|------|--------------|------------|
-| TLS key exchange | X25519 | A recorded session can be decrypted later | Rust: the `ring` provider of `rustls` has no ML-KEM, and the `aws-lc-rs` provider (the `prefer-post-quantum` feature) vendors a large C library, which the static-binary rule does not pre-grant (only `ring` is pre-granted in the Rust build rules). The hybrid is therefore enabled only by a documented per-project exception in IDEA.md and LICENSE.md: `rustls` with `aws-lc-rs` and `prefer-post-quantum`, statically linked into the musl binary with no system library at runtime, or a pure-Rust provider once the project accepts its maturity. Without the exception the build keeps `ring` and X25519, and the gap is listed in `TODO.AI.md`; the exception is never made silently | Now |
+| TLS key exchange | X25519 | A recorded session can be decrypted later | Rust: `rustls` with the `aws-lc-rs` provider and its `prefer-post-quantum` feature (`X25519MLKEM768` first, classical groups after it), on the listener and on every outbound client. The `ring` provider has no ML-KEM and `rustls` has deprecated it. `aws-lc-rs` vendors C, which the static-binary rule allows because its test is the binary: every release target still passes the static check ("Static Binary Rule"). It builds with the C compiler already in the toolchain image, without cmake and without the `fips` feature | Now |
 | TLS certificates (ACME) | Whatever the CA issues (RSA or ECDSA) | Forgery matters only once a quantum computer exists; nothing recorded is exposed | Nothing is pinned: the ACME client installs what the CA issues, and no code names a certificate algorithm | CAs issue post-quantum certificates and browsers accept them |
 | Security-report PGP keypair ("GPG Keypair Management") | Ed25519 + Curve25519 | Reports stay encrypted to it for the retention period, so they can be harvested | Keep it. The rotation already re-encrypts every stored body to the new key, so a move is a rotation | The project's OpenPGP library implements the OpenPGP post-quantum composite keys (ML-KEM with X25519, ML-DSA with Ed25519) |
 | Agent signed instructions ("Server-to-Agent Instructions") | Ed25519 (`alg: ed25519`) | Forgeable once a quantum computer exists | The envelope already names `alg` and `kid`; the agent accepts a closed list of algorithms. A post-quantum signature is added as a NEW `alg` value, introduced by a `key_rollover` signed with the current key, never by changing what `ed25519` means | The project's library ships a stable ML-DSA |
@@ -18113,7 +18115,7 @@ The root secret all other derived material hangs off. Without it, in-flight HMAC
 
 **Algorithm agility.** Every stored or transmitted object that depends on an algorithm names it: `enc:v1:` for encrypted values, `alg` and `kid` for signatures, `$argon2id$` for password hashes. A verifier accepts a closed list and rejects any other name. A new algorithm is a new value; an existing value never changes its meaning. A post-quantum algorithm is used as a HYBRID with the classical one (both must hold) until the standards and the libraries have settled. No project implements its own post-quantum cryptography.
 
-**Test.** A TLS test starts the listener, connects with a client that offers `X25519MLKEM768` and asserts that group is negotiated; a second connection from a client offering only classical groups succeeds. The test fails when a configuration removes the hybrid group. In a Rust project without the exception above, the first assertion is replaced by the gap recorded in `TODO.AI.md`, and the test asserts that the classical connection works.
+**Test.** A TLS test starts the listener, connects with a client that offers `X25519MLKEM768` and asserts that group is negotiated; a second connection from a client offering only classical groups succeeds. The test fails when a configuration removes the hybrid group. In a Rust project, the test also runs the static check on the release binary.
 
 ## Security Headers
 
@@ -53988,6 +53990,8 @@ When a test or debug step requires `reboot`, `systemctl`, `iptables`, `mount`, p
 | Test mount / filesystem operations | Inside an Incus container, or an Incus VM when the kernel is involved |
 | Reproduce a kernel-param-dependent bug | Inside an Incus VM (`incus launch --vm`, see "Incus Virtual Machines") |
 
+**Host files are never written, replaced or deleted (NON-NEGOTIABLE).** No AI action, script, test or build step creates, overwrites, moves or deletes a file under a system path: `/usr`, `/bin`, `/sbin`, `/lib`, `/lib64`, `/etc`, `/var`, `/opt` or `/boot` (on current systems `/bin`, `/sbin` and `/lib` are symlinks into `/usr`, so a write to `/bin/x` replaces `/usr/bin/x`). Outside the project directory and the project temp tree (`$PROJECT_TMP_DIR`) nothing is written unless the task names that path; the product's own install on a person's machine is its install path, never AI or development work. A test that needs a fake command (`uname`, `curl`, `git`, a mock server) writes it ONLY into a directory it created with `mktemp -d` under the project temp tree, puts that directory first on `PATH` for the child process alone, and removes it on exit. Every such script starts with `set -u` and checks the directory before its first write: it is non-empty, it is an existing directory, and its resolved path (`realpath`) lies under the project temp tree, never `/`, `/usr`, `/bin` or `/etc`; a failed check aborts before any write. A system file reported as modified (`rpm -V`, `dpkg -V`) is reported to the user at once and never repaired silently.
+
 **See PART 0: "Host System Safety Rule" for the full forbidden-command list, allowed contexts, detection guidance, and the required refusal flow. See FINAL: "HOST SYSTEM SAFETY CHECKLIST" for audit items.**
 
 ## NEVER Use Project Directory for Testing
@@ -74439,7 +74443,7 @@ make docker
 | Argon2id | Password hashing |
 | SHA-256 | Token hashing, checksums |
 | Ed25519 | Signing (if needed) |
-| ML-KEM hybrid (`X25519MLKEM768`) | TLS key exchange; in Rust only through the documented exception of "Post-Quantum Readiness" (the static-binary rule) |
+| ML-KEM hybrid (`X25519MLKEM768`) | TLS key exchange; in Rust through `rustls` with `aws-lc-rs` and `prefer-post-quantum` ("Post-Quantum Readiness") |
 | AES-256-GCM | Encryption (if needed) |
 
 **File Locations:**
@@ -74952,7 +74956,7 @@ make docker
 
 - [ ] No hardcoded credentials in code
 - [ ] Passwords hashed with Argon2id (NEVER bcrypt for a new hash; a legacy bcrypt hash is only verified, then rehashed) — use `argon2` crate
-- [ ] Post-quantum readiness: 256-bit symmetric keys and hash outputs, hybrid TLS key exchange negotiated (in Rust: or the documented exception and the recorded gap), an algorithm name on every signed or encrypted object ("Post-Quantum Readiness")
+- [ ] Post-quantum readiness: 256-bit symmetric keys and hash outputs, hybrid TLS key exchange negotiated (in Rust: `rustls` with `aws-lc-rs`, and the static check passes), an algorithm name on every signed or encrypted object ("Post-Quantum Readiness")
 - [ ] Session tokens are cryptographically random (`rand::rngs::OsRng`)
 - [ ] Session expiration enforced
 - [ ] CSRF protection on all forms

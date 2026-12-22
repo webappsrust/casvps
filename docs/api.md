@@ -363,7 +363,7 @@ are rejected after expiry.
 | GET | /api/{api_version}/server/{admin_path}/moderation/users/{id} | Server administrator (multi-user enabled) | Read a moderated user. | User ID; returns the user view allowed by admin privacy rules. |
 | DELETE | /api/{api_version}/server/{admin_path}/moderation/users/{id} | Server administrator (multi-user enabled) | Delete a user. | `{ "confirm": true, "username": "…", "reason": "…" }`; requires explicit confirmation and reason. |
 | GET | /api/{api_version}/server/{admin_path}/nodes | Server administrator | List cluster nodes. | No body; returns node identity, address, role, health, and join time. |
-| POST | /api/{api_version}/server/{admin_path}/nodes/leave | Server administrator | Remove this node from the cluster. | Typed confirmation; returns operation result. |
+| POST | /api/{api_version}/server/{admin_path}/nodes/leave | Required by AI.md but not mounted yet. AI.md does not define the JSON request body, response body, or failure statuses; see the unresolved contract issue in the project TODO. |
 | GET | /api/{api_version}/server/{admin_path}/certificates | Server administrator | List managed certificates. | No body; returns certificate identity, type, expiry, and renewal state. |
 | POST | /api/{api_version}/server/{admin_path}/certificates | Server administrator | Request or register a certificate. | Domain, certificate type, renewal preference; returns certificate summary. |
 | DELETE | /api/{api_version}/server/{admin_path}/certificates/{cert_id} | Server administrator | Remove a managed certificate. | Certificate ID; returns operation result. |

@@ -50360,6 +50360,26 @@ jobs:
             manifest:org.opencontainers.image.vcs-type=Git
             manifest:com.github.containers.toolbox=false
 
+      - name: Log in to third-party registry
+        if: vars.DOCKER_USERNAME != ''
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4.6.0
+        with:
+          registry: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}
+          username: ${{ vars.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+
+      - name: Copy to third-party registry
+        if: vars.DOCKER_USERNAME != ''
+        env:
+          TAGS: ${{ steps.tags.outputs.tags }}
+          THIRD_PARTY: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}/${{ vars.DOCKER_ORG || vars.DOCKER_USERNAME }}
+        run: |
+          DEST="$(printf '%s' "$THIRD_PARTY/${GITHUB_REPOSITORY##*/}" | tr '[:upper:]' '[:lower:]')"
+          printf '%s\n' "$TAGS" | tr ',' '\n' | while IFS= read -r ref; do
+            [ -n "$ref" ] || continue
+            docker buildx imagetools create -t "$DEST:${ref##*:}" "$ref"
+          done
+
   build-devel:
     runs-on: ubuntu-26.04
     if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') && (github.ref == 'refs/heads/main')
@@ -50450,6 +50470,26 @@ jobs:
             manifest:org.opencontainers.image.schema-version=${{ env.VERSION }}
             manifest:org.opencontainers.image.vcs-type=Git
             manifest:com.github.containers.toolbox=false
+
+      - name: Log in to third-party registry
+        if: vars.DOCKER_USERNAME != ''
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4.6.0
+        with:
+          registry: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}
+          username: ${{ vars.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+
+      - name: Copy to third-party registry
+        if: vars.DOCKER_USERNAME != ''
+        env:
+          TAGS: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:devel
+          THIRD_PARTY: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}/${{ vars.DOCKER_ORG || vars.DOCKER_USERNAME }}
+        run: |
+          DEST="$(printf '%s' "$THIRD_PARTY/${GITHUB_REPOSITORY##*/}" | tr '[:upper:]' '[:lower:]')"
+          printf '%s\n' "$TAGS" | tr ',' '\n' | while IFS= read -r ref; do
+            [ -n "$ref" ] || continue
+            docker buildx imagetools create -t "$DEST:${ref##*:}" "$ref"
+          done
 ```
 
 **Image Tag Summary (Standard):**
@@ -50617,6 +50657,26 @@ jobs:
             manifest:org.opencontainers.image.schema-version=${{ env.VERSION }}
             manifest:org.opencontainers.image.vcs-type=Git
             manifest:com.github.containers.toolbox=false
+
+      - name: Log in to third-party registry
+        if: vars.DOCKER_USERNAME != ''
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4.6.0
+        with:
+          registry: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}
+          username: ${{ vars.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+
+      - name: Copy to third-party registry
+        if: vars.DOCKER_USERNAME != ''
+        env:
+          TAGS: ${{ steps.tags.outputs.tags }}
+          THIRD_PARTY: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}/${{ vars.DOCKER_ORG || vars.DOCKER_USERNAME }}
+        run: |
+          DEST="$(printf '%s' "$THIRD_PARTY/${GITHUB_REPOSITORY##*/}" | tr '[:upper:]' '[:lower:]')"
+          printf '%s\n' "$TAGS" | tr ',' '\n' | while IFS= read -r ref; do
+            [ -n "$ref" ] || continue
+            docker buildx imagetools create -t "$DEST:${ref##*:}" "$ref"
+          done
 ```
 
 **Image Tag Summary (All-in-One):**
@@ -51674,6 +51734,26 @@ jobs:
             manifest:org.opencontainers.image.vcs-type=Git
             manifest:com.github.containers.toolbox=false
 
+      - name: Log in to third-party registry
+        if: vars.DOCKER_USERNAME != ''
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4.6.0
+        with:
+          registry: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}
+          username: ${{ vars.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+
+      - name: Copy to third-party registry
+        if: vars.DOCKER_USERNAME != ''
+        env:
+          TAGS: ${{ steps.tags.outputs.tags }}
+          THIRD_PARTY: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}/${{ vars.DOCKER_ORG || vars.DOCKER_USERNAME }}
+        run: |
+          DEST="$(printf '%s' "$THIRD_PARTY/${GITHUB_REPOSITORY##*/}" | tr '[:upper:]' '[:lower:]')"
+          printf '%s\n' "$TAGS" | tr ',' '\n' | while IFS= read -r ref; do
+            [ -n "$ref" ] || continue
+            docker buildx imagetools create -t "$DEST:${ref##*:}" "$ref"
+          done
+
   build-devel:
     runs-on: ubuntu-26.04
     if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') && (github.ref == 'refs/heads/main')
@@ -51771,6 +51851,26 @@ jobs:
             manifest:org.opencontainers.image.schema-version=${{ env.VERSION }}
             manifest:org.opencontainers.image.vcs-type=Git
             manifest:com.github.containers.toolbox=false
+
+      - name: Log in to third-party registry
+        if: vars.DOCKER_USERNAME != ''
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4.6.0
+        with:
+          registry: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}
+          username: ${{ vars.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+
+      - name: Copy to third-party registry
+        if: vars.DOCKER_USERNAME != ''
+        env:
+          TAGS: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:devel
+          THIRD_PARTY: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}/${{ vars.DOCKER_ORG || vars.DOCKER_USERNAME }}
+        run: |
+          DEST="$(printf '%s' "$THIRD_PARTY/${GITHUB_REPOSITORY##*/}" | tr '[:upper:]' '[:lower:]')"
+          printf '%s\n' "$TAGS" | tr ',' '\n' | while IFS= read -r ref; do
+            [ -n "$ref" ] || continue
+            docker buildx imagetools create -t "$DEST:${ref##*:}" "$ref"
+          done
 ```
 
 **Image Tag Summary (Standard):**
@@ -51944,6 +52044,26 @@ jobs:
             manifest:org.opencontainers.image.schema-version=${{ env.VERSION }}
             manifest:org.opencontainers.image.vcs-type=Git
             manifest:com.github.containers.toolbox=false
+
+      - name: Log in to third-party registry
+        if: vars.DOCKER_USERNAME != ''
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4.6.0
+        with:
+          registry: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}
+          username: ${{ vars.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+
+      - name: Copy to third-party registry
+        if: vars.DOCKER_USERNAME != ''
+        env:
+          TAGS: ${{ steps.tags.outputs.tags }}
+          THIRD_PARTY: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}/${{ vars.DOCKER_ORG || vars.DOCKER_USERNAME }}
+        run: |
+          DEST="$(printf '%s' "$THIRD_PARTY/${GITHUB_REPOSITORY##*/}" | tr '[:upper:]' '[:lower:]')"
+          printf '%s\n' "$TAGS" | tr ',' '\n' | while IFS= read -r ref; do
+            [ -n "$ref" ] || continue
+            docker buildx imagetools create -t "$DEST:${ref##*:}" "$ref"
+          done
 ```
 
 **Image Tag Summary (All-in-One):**
@@ -51971,6 +52091,7 @@ jobs:
 - Most GitHub Actions work on Gitea/Forgejo with minimal changes
 - Use `secrets.GITEA_TOKEN` or `secrets.FORGEJO_TOKEN` for API calls (releases, commit status)
 - The container registry rejects the job token: `docker login` uses `secrets.PKG_REGISTRY_TOKEN`, a package-scoped token stored as a repository or organization secret, with user `vars.PKG_REGISTRY_USER` falling back to `github.actor`; secret and variable names must not start with `GITEA_` or `GITHUB_`
+- Every publishing workflow also pushes the same tags to a third-party registry when `DOCKER_USERNAME` is set: host `DOCKER_REGISTRY` (default `docker.io`), namespace `DOCKER_ORG` falling back to `DOCKER_USERNAME`, and the secret `DOCKER_TOKEN`. On GitHub, Gitea and Forgejo the names are repository or organization variables plus the secret; on GitLab they are CI/CD variables; on Jenkins they are environment values plus a `DOCKER_TOKEN` string credential. Without `DOCKER_USERNAME` these steps are skipped.
 - Works with gitea.com, self-hosted Gitea, and self-hosted Forgejo
 - Container registry auto-detected from server URL (e.g., `git.example.com/owner/repo`)
 - Self-hosted runners: change `runs-on: ubuntu-26.04` to your runner label
@@ -52703,6 +52824,11 @@ docker:build:
         $TAGS \
         --push \
         .
+      if [ -n "${DOCKER_USERNAME:-}" ]; then
+        printf '%s' "$DOCKER_TOKEN" | docker login "${DOCKER_REGISTRY:-docker.io}" -u "$DOCKER_USERNAME" --password-stdin
+        DEST="$(printf '%s' "${DOCKER_REGISTRY:-docker.io}/${DOCKER_ORG:-$DOCKER_USERNAME}/$CI_PROJECT_NAME" | tr '[:upper:]' '[:lower:]')"
+        for ref in $TAGS; do [ "$ref" = -t ] || docker buildx imagetools create -t "$DEST:${ref##*:}" "$ref"; done
+      fi
   rules:
     - if: $CI_COMMIT_TAG =~ /^[vV]?\d+\.\d+\.\d+$/
     - if: $CI_COMMIT_BRANCH == "main"
@@ -52786,6 +52912,11 @@ docker:build-aio:
         $TAGS \
         --push \
         .
+      if [ -n "${DOCKER_USERNAME:-}" ]; then
+        printf '%s' "$DOCKER_TOKEN" | docker login "${DOCKER_REGISTRY:-docker.io}" -u "$DOCKER_USERNAME" --password-stdin
+        DEST="$(printf '%s' "${DOCKER_REGISTRY:-docker.io}/${DOCKER_ORG:-$DOCKER_USERNAME}/$CI_PROJECT_NAME" | tr '[:upper:]' '[:lower:]')"
+        for ref in $TAGS; do [ "$ref" = -t ] || docker buildx imagetools create -t "$DEST:${ref##*:}" "$ref"; done
+      fi
   rules:
     - if: $CI_COMMIT_TAG =~ /^[vV]?\d+\.\d+\.\d+$/
     - if: $CI_COMMIT_BRANCH == "main"
@@ -52859,6 +52990,11 @@ docker:build-devel:
         -t "${CI_REGISTRY_IMAGE}:devel" \
         --push \
         .
+      if [ -n "${DOCKER_USERNAME:-}" ]; then
+        printf '%s' "$DOCKER_TOKEN" | docker login "${DOCKER_REGISTRY:-docker.io}" -u "$DOCKER_USERNAME" --password-stdin
+        DEST="$(printf '%s' "${DOCKER_REGISTRY:-docker.io}/${DOCKER_ORG:-$DOCKER_USERNAME}/$CI_PROJECT_NAME" | tr '[:upper:]' '[:lower:]')"
+        for ref in "${CI_REGISTRY_IMAGE}:devel"; do [ "$ref" = -t ] || docker buildx imagetools create -t "$DEST:${ref##*:}" "$ref"; done
+      fi
   rules:
     # Eligible code-changing pushes to main plus the daily scheduled pipeline whose SCHEDULE_TARGET is "image"
     - if: $CI_COMMIT_TAG
@@ -53851,6 +53987,15 @@ pipeline {
                             --push \
                             .
                     """
+                    if (env.DOCKER_USERNAME) {
+                        withCredentials([string(credentialsId: 'DOCKER_TOKEN', variable: 'DOCKER_TOKEN')]) {
+                            sh """
+                                printf '%s' "\$DOCKER_TOKEN" | docker login "\${DOCKER_REGISTRY:-docker.io}" -u "\$DOCKER_USERNAME" --password-stdin
+                                DEST="\$(printf '%s' "\${DOCKER_REGISTRY:-docker.io}/\${DOCKER_ORG:-\$DOCKER_USERNAME}/${INTERNAL_NAME}" | tr '[:upper:]' '[:lower:]')"
+                                for ref in ${tags}; do [ "\$ref" = -t ] || docker buildx imagetools create -t "\$DEST:\${ref##*:}" "\$ref"; done
+                            """
+                        }
+                    }
                 }
             }
         }
@@ -53935,6 +54080,15 @@ pipeline {
                             --push \
                             .
                     """
+                    if (env.DOCKER_USERNAME) {
+                        withCredentials([string(credentialsId: 'DOCKER_TOKEN', variable: 'DOCKER_TOKEN')]) {
+                            sh """
+                                printf '%s' "\$DOCKER_TOKEN" | docker login "\${DOCKER_REGISTRY:-docker.io}" -u "\$DOCKER_USERNAME" --password-stdin
+                                DEST="\$(printf '%s' "\${DOCKER_REGISTRY:-docker.io}/\${DOCKER_ORG:-\$DOCKER_USERNAME}/${INTERNAL_NAME}" | tr '[:upper:]' '[:lower:]')"
+                                for ref in ${tags}; do [ "\$ref" = -t ] || docker buildx imagetools create -t "\$DEST:\${ref##*:}" "\$ref"; done
+                            """
+                        }
+                    }
                 }
             }
         }
@@ -54002,6 +54156,15 @@ pipeline {
                             --push \
                             .
                     """
+                    if (env.DOCKER_USERNAME) {
+                        withCredentials([string(credentialsId: 'DOCKER_TOKEN', variable: 'DOCKER_TOKEN')]) {
+                            sh """
+                                printf '%s' "\$DOCKER_TOKEN" | docker login "\${DOCKER_REGISTRY:-docker.io}" -u "\$DOCKER_USERNAME" --password-stdin
+                                DEST="\$(printf '%s' "\${DOCKER_REGISTRY:-docker.io}/\${DOCKER_ORG:-\$DOCKER_USERNAME}/${INTERNAL_NAME}" | tr '[:upper:]' '[:lower:]')"
+                                for ref in ${tags}; do [ "\$ref" = -t ] || docker buildx imagetools create -t "\$DEST:\${ref##*:}" "\$ref"; done
+                            """
+                        }
+                    }
                 }
             }
         }

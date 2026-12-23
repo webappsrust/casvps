@@ -461,15 +461,13 @@ permission rules, business invariants. The HOW lives in AI.md PARTS 0-36; PART 3
 | **Build source** | ALWAYS `./src` directory |
 | **Release path remapping** | Every release or CI artifact build passes the release-only Cargo path-remapping config shown below; debug and test builds omit it |
 
-**Release command pattern:** load `.cargo/release-paths.toml` with Cargo `--config` before `build` or `zigbuild`. Pass the static-link flag on that same release command as a second `--config "target.{triple}.rustflags=['-C','target-feature=+crt-static']"`, NEVER in `.cargo/config.toml`: on the musl toolchain host a `[target.x86_64-unknown-linux-musl]` entry there would also reach `cargo test`, `cargo clippy` and `cargo llvm-cov`, which run without `--target` ("Test host and static linking"); Cargo merges the release remapping with that target flag. Do not use the `RUSTFLAGS` environment variable for remapping because it overrides configured target flags.
+**Release command pattern:** load `.cargo/release-paths.toml` with Cargo `--config` before `build` or `zigbuild`, and name the target with `--target`. That one release-only file holds both the path remapping and the static-link flags, so a command that does not load it (`cargo test`, `cargo clippy`, `cargo llvm-cov`, a debug build) gets neither. `+crt-static` is NEVER set in `.cargo/config.toml`, `[build] rustflags` or `RUSTFLAGS`: on the musl toolchain host a `[target.x86_64-unknown-linux-musl]` entry there would also reach every command that runs without `--target` ("Test host and static linking"), and a release command always names `--target` for the same reason. Cargo joins the remapping with the target's static flag. Do not use the `RUSTFLAGS` environment variable for remapping because it overrides configured target flags.
 
 ```bash
-cargo --config .cargo/release-paths.toml \
-  --config "target.x86_64-unknown-linux-musl.rustflags=['-C','target-feature=+crt-static']" \
-  build --release --target x86_64-unknown-linux-musl
+cargo --config .cargo/release-paths.toml build --release --target x86_64-unknown-linux-musl
 ```
 
-Required `.cargo/release-paths.toml` (release builds only):
+Required `.cargo/release-paths.toml` (release builds only; the path remapping for every target and the static-link flags of the four statically linked targets):
 
 ```toml
 [target.'cfg(all())']
@@ -479,6 +477,19 @@ rustflags = [
   "--remap-path-prefix=src/=/workspace/project/src",
   "--remap-path-prefix=./=/workspace/project/",
 ]
+
+# Static linking: only the statically linked targets, only in release commands
+[target.x86_64-unknown-linux-musl]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-unknown-linux-musl]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-gnullvm]
+rustflags = ["-C", "target-feature=+crt-static"]
 ```
 
 Use the same `--config` argument with `zigbuild` for cross-target release builds. Debug and test builds omit it.
@@ -825,7 +836,7 @@ The keys are `smtp.mx.*`, `smtp.submission.*` and `smtp.smtps.*` and the overrid
 | **GitHub/Gitea/Jenkins must match** | Same platforms, same env vars, same logic |
 | **VERSION precedence** | CI release = the pushed stable tag (`MAJOR.MINOR.PATCH`, optional leading `v` or `V`) with that letter stripped; CI beta = the pushed `-beta` tag (`YYYYMMDDHHMMSS-beta`, or `MAJOR.MINOR.PATCH-beta` with an optional leading `v` or `V`) with that letter stripped; CI devel = short commit id; CI never reads `release.txt`; local Makefile builds = `VERSION` env (user override, AI never sets it) > non-empty `release.txt` > devel rule (short commit id, `devel` outside git) |
 | **Generated text is fully expanded** | Release notes, release names and descriptions, asset names and links, labels and any other text a workflow generates MUST contain real values, never a literal `${VAR}`, `${{ … }}` or a spec placeholder such as `{project_name}`. Shell: build a file with an unquoted heredoc or `printf` (a quoted heredoc is only for text that must stay literal). GitHub/Gitea/Forgejo YAML values use `${{ env.X }}`; shell `${X}` is not expanded there. GitLab keywords outside `script:` (`release:` name, description and assets, `artifacts:paths`) expand only `$VAR` / `${VAR}`, never `${VAR:0:7}` or `${VAR#v}`: compute the value in an upstream job and pass it with a dotenv report. Jenkins: Groovy `"…"` strings interpolate, `'…'` strings do not. Any workflow that builds its own notes or description file runs the guard step below before publishing |
-| **RUSTFLAGS** | Do not set the `RUSTFLAGS` environment variable for release builds: Cargo gives it precedence over configured target flags. Release stripping comes from `Cargo.toml`; keep target-specific linker flags in `.cargo/config.toml` |
+| **RUSTFLAGS** | Do not set the `RUSTFLAGS` environment variable for release builds: Cargo gives it precedence over configured target flags. Release stripping comes from `Cargo.toml`; the static-link flags live in `.cargo/release-paths.toml`, never in `.cargo/config.toml` ("Release command pattern") |
 | **Docker builds on every non-documentation push to `main`** | A non-documentation push to `main` builds the Docker image; version tags and `*-beta` tags build it too. No other branch is ever pushed (branches are local and temporary) |
 | **Docker tags** | Eligible code-changing push to `main` → `{commit_id}`; a `*-beta` tag → adds `beta`; tag → `{version}`, `latest`, `{yymm}`, `{commit_id}`; `devel` is built by the `build-devel` job inside the same `docker.yml` workflow (schedule + eligible code-changing push to `main`, gated by `if:`) — never a separate file |
 | **Workflow permissions** | Default to read-only / least privilege; grant write only to the specific release/publish job that needs it |
@@ -1332,7 +1343,7 @@ Quick reference: Accept `yes/no`, `true/false`, `1/0`, `on/off`, `enable/disable
 | **Directories** | lowercase, plural | `handlers/`, `models/` | `Handler/`, `Model/` |
 | **Rust files** | lowercase, snake_case | `user_service.rs` | `UserService.rs` |
 | **Config files** | lowercase, dot-extension | `server.yml`, `mkdocs.yml` | `SERVER.yml` |
-| **Documentation** | UPPERCASE.md | `README.md`, `LICENSE.md` | `readme.md` |
+| **Documentation** | `UPPERCASE.md` for project-level files (the root and `.github/`); lowercase snake_case `.md` for the pages under `docs/` (PART 30) and for the files of `.claude/` | `README.md`, `LICENSE.md`; `docs/index.md`, `docs/configuration.md` | `readme.md` in the root, `docs/Index.md` |
 | **Scripts** | lowercase, snake_case | `run_tests.sh` | `RunTests.sh` |
 | **Binaries** | `{project_name}-{os}-{arch}` | `echoip-linux-amd64` | `echoip_linux_amd64` |
 
@@ -47215,7 +47226,7 @@ All Docker builds mount host directories to persist the Cargo download caches, s
 9. Then runs `./tests/run_tests.sh` (the basic tier of Phase 2): it builds the local-platform debug binaries and checks that the server starts without errors and that `--help`, `--version` and the CLI work
 10. A green `make test` proves the code-quality gates CI runs (vet, static analysis, vulnerability and shell checks, tests, coverage) for the same commit. The CI-only jobs (license check, secret scan, workflow policy, image scan, browser E2E) are not part of `make test`: each has its own local command (PART 28 and the testing part), and the pre-commit gate tests the tree being committed (uncommitted changes outside the commit are stashed, or a clean checkout of the commit is used), never a working tree that CI cannot see
 
-**Test host and static linking.** The `casjaysdev/rust` image's host is `x86_64-unknown-linux-musl`, and a static-linked host cannot build proc-macro crates (`askama_derive`, `thiserror`, `serde_derive`, ...): Cargo stops with "cannot produce proc-macro for `...` as the target `x86_64-unknown-linux-musl` does not support these crate types". So `+crt-static` is NEVER set through `RUSTFLAGS`, `[build] rustflags` or a `[target.*]` entry that a command without `--target` reads; the unit-test commands (`cargo test`, `cargo clippy`, `cargo llvm-cov`) run with no static flag and no `--target`, which builds and runs the tests on the image's host (dynamic musl). The static flag belongs to the release and cross builds only, passed on a command that names `--target` (`--config "target.{triple}.rustflags=['-C','target-feature=+crt-static']"`), which keeps build scripts and proc-macros out of its reach, and the artifact is then checked static (`file`/`ldd`) as the build steps require. Verified in the image: a crate using `askama` tests green with no flag, fails with the error above under `RUSTFLAGS="-C target-feature=+crt-static"`, and builds and tests green with `--target x86_64-unknown-linux-musl` plus the `--config` form. Procedural macros, `build.rs` scripts and their build-dependencies are HOST tools, not part of the runtime target: they build on that dynamic host, so a rule such as "every crate compiles with `--target x86_64-unknown-linux-musl`" covers only the code that ships in the binary.
+**Test host and static linking.** The `casjaysdev/rust` image's host is `x86_64-unknown-linux-musl`, and a static-linked host cannot build proc-macro crates (`askama_derive`, `thiserror`, `serde_derive`, ...): Cargo stops with "cannot produce proc-macro for `...` as the target `x86_64-unknown-linux-musl` does not support these crate types". So `+crt-static` is NEVER set through `RUSTFLAGS`, `[build] rustflags` or a `[target.*]` entry that a command without `--target` reads; the unit-test commands (`cargo test`, `cargo clippy`, `cargo llvm-cov`) run with no static flag and no `--target`, which builds and runs the tests on the image's host (dynamic musl). The static flag belongs to the release and cross builds only: it lives in `.cargo/release-paths.toml`, which only a release command loads, and that command names `--target`, which keeps build scripts and proc-macros out of its reach, and the artifact is then checked static (`file`/`ldd`) as the build steps require. Verified in the image: a crate using `askama` tests green with no flag, fails with the error above under `RUSTFLAGS="-C target-feature=+crt-static"`, and builds and tests green with `--target x86_64-unknown-linux-musl` plus the flag given by `--config`; the same flag read from the `[target.x86_64-unknown-linux-musl]` table of `.cargo/release-paths.toml` reaches rustc together with the path remapping for the release command and is absent from a plain `cargo build`. Procedural macros, `build.rs` scripts and their build-dependencies are HOST tools, not part of the runtime target: they build on that dynamic host, so a rule such as "every crate compiles with `--target x86_64-unknown-linux-musl`" covers only the code that ships in the binary.
 
 **When to use (Local Development - NOT CI/CD):**
 
@@ -47720,7 +47731,7 @@ RUN VERSION="${VERSION}" \
     COMMIT_ID="${COMMIT_ID}" \
     BUILD_EPOCH="${BUILD_EPOCH}" \
     OFFICIAL_SITE="${OFFICIAL_SITE}" \
-    cargo --config .cargo/release-paths.toml build --release --locked \
+    cargo --config .cargo/release-paths.toml build --release --target x86_64-unknown-linux-musl --locked \
     --target "$([ "$TARGETARCH" = "arm64" ] && echo "aarch64-unknown-linux-musl" || echo "x86_64-unknown-linux-musl")" && \
     cp target/*/release/{project_name} /app/binary/{project_name}
 
@@ -48293,9 +48304,7 @@ ARG BUILD_EPOCH=0
 ARG OFFICIAL_SITE
 
 RUN VERSION="${VERSION}" COMMIT_ID="${COMMIT_ID}" BUILD_EPOCH="${BUILD_EPOCH}" OFFICIAL_SITE="${OFFICIAL_SITE}" \
-    cargo --config .cargo/release-paths.toml \
-    --config "target.x86_64-unknown-linux-musl.rustflags=['-C','target-feature=+crt-static']" \
-    build --release --target x86_64-unknown-linux-musl \
+    cargo --config .cargo/release-paths.toml build --release --target x86_64-unknown-linux-musl \
     && cp target/x86_64-unknown-linux-musl/release/{project_name} /app/{project_name}
 
 # =============================================================================
@@ -49198,7 +49207,7 @@ networks:
 |--------|-------------------|-----------------|
 | **Rust installation** | Docker `casjaysdev/rust:latest` | Docker `casjaysdev/rust:latest` |
 | **Caching** | Host cache dirs (`CARGO_CACHE`/`SCCACHE_CACHE`/`CARGO_TARGET`) bind-mounted | The same canonical paths INSIDE the job container (no host path is mounted by the template); a provider-native cache MAY persist exactly those paths (a cold cache only costs time); Jenkins bind-mounts the canonical host root like local development |
-| **Build command** | `make build`, `make release` | Direct `cargo --config .cargo/release-paths.toml build --release` with explicit flags |
+| **Build command** | `make build`, `make release` | Direct `cargo --config .cargo/release-paths.toml build --release --target x86_64-unknown-linux-musl` with explicit flags |
 | **Testing** | Docker/Incus containers | `casjaysdev/rust:latest` job container or explicit `docker run` |
 | **Makefile** | ALWAYS use Makefile targets | NEVER use Makefile (explicit commands) |
 
@@ -75829,7 +75838,7 @@ When integrating this specification into an existing project:
 After each significant change:
 
 1. **Test thoroughly** - verify nothing broke
-2. **Update TODO.AI.md** - mark items complete (also mark matching items done in TODO.md if present)
+2. **Update TODO.AI.md** - remove each completed item in the same change that completes it ("TODO Hygiene"), never marking it; mark the matching item in the human-owned TODO.md done in place, never deleting it
 3. **Update IDEA.md** - reflect current project state
 4. **Document breaking changes** - if any
 5. **Get human approval before proceeding to the next phase only if** the next phase introduces breaking behavior, destructive migration steps, production-impacting risk, or unresolved scope decisions
@@ -76229,7 +76238,7 @@ Implement the required client, then any project-specific optional features:
 - [ ] If `CLAUDE.md` or `.claude/CLAUDE.md` existed, IDEA.md was created/migrated before other work
 - [ ] Cargo.toml initialized with workspace
 - [ ] rust-toolchain.toml with channel = "stable"
-- [ ] `.cargo/release-paths.toml` contains the release-only path-remapping flags shown above
+- [ ] `.cargo/release-paths.toml` contains the release-only path-remapping flags and the static-link flags of the four statically linked targets shown above; no `.cargo/config.toml` sets `+crt-static`
 - [ ] .gitignore created with proper rules
 - [ ] Basic src/main.rs exists
 - [ ] src/config/mod.rs exists

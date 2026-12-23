@@ -58,8 +58,8 @@ rejected. Invalid values loaded from configuration fall back to
 | `/server/{admin_path}/network/blocklists` | Blocklist sources and update status. |
 | `/server/{admin_path}/nodes` | Cluster membership, node health, and node actions. |
 | `/server/{admin_path}/nodes/add` | Generate a cluster join token or submit a node join request. |
-| `/server/{admin_path}/nodes/settings` | Configure this node's cluster identity. |
-| `/server/{admin_path}/nodes/remove` | Remove this node only from the cluster after typing `LEAVE`; the server-rendered flow reports exported row counts and file destinations for excluded cluster tables. |
+| `/server/{admin_path}/nodes/settings` | Configure this node's cluster identity and replace or remove the global cluster API key through password-confirmed sensitive operations. |
+| `/server/{admin_path}/nodes/remove` | Remove this node only from the cluster after typing `LEAVE`; on success, redirects to the Nodes page with a one-use report of exported row counts and excluded table destinations. |
 | `/server/{admin_path}/nodes/{node}` | Review one cluster node and its latest reported health. |
 | `/server/{admin_path}/agents` | Registered agents on remote machines, connection state, and reported health (when `Component: agent` is declared in IDEA.md). |
 | `/server/{admin_path}/agents/add` | Create a one-time agent enrollment token and display its command once. |

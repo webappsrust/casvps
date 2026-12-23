@@ -47045,7 +47045,7 @@ release:
 
 	# Source archive (exclude VCS and build artifacts)
 	@tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
-		--exclude='.claude/settings.local.json' --exclude='.claude/*.lock' --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' --exclude='binaries' --exclude='releases' --exclude='*.tar.gz' \
+		--exclude='.claude/settings.local.json' --exclude='.claude/*.lock' --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' --exclude='.forgejo' --exclude='target' --exclude='binaries' --exclude='releases' --exclude='*.tar.gz' \
 		-czf $(RELDIR)/$(PROJECT_NAME)-$(VERSION)-source.tar.gz .
 
 	# Checksums
@@ -47209,7 +47209,7 @@ All Docker builds mount host directories to persist the Cargo download caches, s
 2. Builds the PRODUCTION binaries for every platform into `$PROJECT_TMP_DIR/rust/release/{project_name}-{os}-{arch}` (7 platforms; the CLI and agent binaries too when they exist)
 3. Production build: the `release` cargo profile from `Cargo.toml` (optimized, stripped, LTO), release-only source path remapping, static musl binaries for Linux, version info embedded via `build.rs` and env vars
 4. Writes `$PROJECT_TMP_DIR/rust/release/version.txt` with the current version (unprefixed)
-5. Creates the source archive (excludes `.git`, `.github`, `.gitea`, `binaries/`, `releases/`) and generates `sha256.txt` / `sha512.txt` for every other staged release asset; neither manifest includes itself or the other manifest
+5. Creates the source archive (excludes `.git`, `.github`, `.gitea`, `.forgejo`, `binaries/`, `releases/`, `target/`, `volumes/` and the personal and runtime AI files) and generates `sha256.txt` / `sha512.txt` for every other staged release asset; neither manifest includes itself or the other manifest
 6. **Builds only: it never tags, pushes or creates a release.** CI/CD tags, builds and publishes (a stable release from the pushed `MAJOR.MINOR.PATCH` tag, with or without a leading `v` or `V`), so `$PROJECT_TMP_DIR/rust/release/` is for checking the production artifacts locally
 7. All builds via Docker (`casjaysdev/rust:latest`), in ONE container
 
@@ -47391,7 +47391,7 @@ The **only** times binaries are copied are the CI/CD release process, the `make 
 | File | Description | Example Content |
 |------|-------------|-----------------|
 | `version.txt` | Version string only | `1.2.3`, `20251218060432-beta`, `20251218060432` |
-| `{project_name}-{version}-source.tar.gz` | Source code archive | Excludes VCS and build output (`binaries/`, `releases/`), `volumes/`, and the personal and runtime AI files (`.claude/settings.local.json`, `.claude/*.lock`, `.claude/backups/`, `.claude/cache/`, `.claude/history.jsonl`, `.cursor/settings.json`, `.windsurf/settings.json`, `CLAUDE.local.md`), so a local `make release` never ships them |
+| `{project_name}-{version}-source.tar.gz` | Source code archive | Excludes VCS and CI provider directories (`.git`, `.github`, `.gitea`, `.forgejo`), build output (`binaries/`, `releases/`, `target/`), `volumes/`, and the personal and runtime AI files (`.claude/settings.local.json`, `.claude/*.lock`, `.claude/backups/`, `.claude/cache/`, `.claude/history.jsonl`, `.cursor/settings.json`, `.windsurf/settings.json`, `CLAUDE.local.md`), so a local `make release` never ships them |
 
 ### version.txt Content
 
@@ -49654,7 +49654,7 @@ jobs:
       - name: Create source archive
         run: |
           tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
-            --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' --exclude='binaries' --exclude='releases' --exclude='*.tar.gz' \
+            --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' --exclude='.forgejo' --exclude='binaries' --exclude='releases' --exclude='*.tar.gz' \
             --exclude='target' \
             -czf binaries/${{ env.PROJECT_NAME }}-${{ env.VERSION }}-source.tar.gz .
 
@@ -49891,7 +49891,7 @@ jobs:
       - name: Create source archive
         run: |
           tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
-            --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' --exclude='binaries' --exclude='releases' --exclude='*.tar.gz' \
+            --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' --exclude='.forgejo' --exclude='binaries' --exclude='releases' --exclude='*.tar.gz' \
             --exclude='target' \
             -czf binaries/${{ env.PROJECT_NAME }}-${{ env.VERSION }}-source.tar.gz .
 
@@ -50130,7 +50130,7 @@ jobs:
       - name: Create source archive
         run: |
           tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
-            --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' --exclude='binaries' --exclude='releases' --exclude='*.tar.gz' \
+            --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' --exclude='.forgejo' --exclude='binaries' --exclude='releases' --exclude='*.tar.gz' \
             --exclude='target' \
             -czf binaries/${{ env.PROJECT_NAME }}-${{ env.VERSION }}-source.tar.gz .
 
@@ -51002,7 +51002,7 @@ jobs:
       - name: Create source archive
         run: |
           tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
-            --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' --exclude='binaries' --exclude='releases' --exclude='*.tar.gz' \
+            --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' --exclude='.forgejo' --exclude='binaries' --exclude='releases' --exclude='*.tar.gz' \
             --exclude='target' \
             -czf binaries/${{ env.PROJECT_NAME }}-${{ env.VERSION }}-source.tar.gz .
 
@@ -51232,7 +51232,7 @@ jobs:
       - name: Create source archive
         run: |
           tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
-            --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' --exclude='binaries' --exclude='releases' --exclude='*.tar.gz' \
+            --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' --exclude='.forgejo' --exclude='binaries' --exclude='releases' --exclude='*.tar.gz' \
             --exclude='target' \
             -czf binaries/${{ env.PROJECT_NAME }}-${{ env.VERSION }}-source.tar.gz .
 
@@ -51462,7 +51462,7 @@ jobs:
       - name: Create source archive
         run: |
           tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
-            --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' --exclude='binaries' --exclude='releases' --exclude='*.tar.gz' \
+            --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' --exclude='.forgejo' --exclude='binaries' --exclude='releases' --exclude='*.tar.gz' \
             --exclude='target' \
             -czf binaries/${{ env.PROJECT_NAME }}-${{ env.VERSION }}-source.tar.gz .
 
@@ -53659,7 +53659,7 @@ pipeline {
                     cp ${PROJECT_NAME}-sbom.cdx.json ${RELDIR}/
 
                     tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
-                        --exclude='.forgejo' --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' --exclude='binaries' \
+                        --exclude='.forgejo' --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' --exclude='releases' --exclude='target' --exclude='binaries' \
                         --exclude='*.tar.gz' \
                         -czf ${RELDIR}/${PROJECT_NAME}-${VERSION}-source.tar.gz .
 
@@ -53702,7 +53702,7 @@ pipeline {
                     cp ${PROJECT_NAME}-sbom.cdx.json ${RELDIR}/
 
                     tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
-                        --exclude='.forgejo' --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' --exclude='binaries' \
+                        --exclude='.forgejo' --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' --exclude='releases' --exclude='target' --exclude='binaries' \
                         --exclude='*.tar.gz' \
                         -czf ${RELDIR}/${PROJECT_NAME}-${VERSION}-source.tar.gz .
 
@@ -53745,7 +53745,7 @@ pipeline {
                     cp ${PROJECT_NAME}-sbom.cdx.json ${RELDIR}/
 
                     tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
-                        --exclude='.forgejo' --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' --exclude='binaries' \
+                        --exclude='.forgejo' --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' --exclude='releases' --exclude='target' --exclude='binaries' \
                         --exclude='*.tar.gz' \
                         -czf ${RELDIR}/${PROJECT_NAME}-${VERSION}-source.tar.gz .
 

@@ -457,7 +457,7 @@ permission rules, business invariants. The HOW lives in AI.md PARTS 0-36; PART 3
 |------|-------------|
 | **musl target** | ALWAYS. No exceptions. Pure static binary via `--target x86_64-unknown-linux-musl` / `aarch64-unknown-linux-musl`. |
 | **Single static binary** | All assets embedded with `rust-embed` |
-| **7 platforms required** | linux, darwin, windows × amd64/arm64; freebsd × amd64 (freebsd/arm64 is Go-only — Rust Tier 3; darwin is pure-Rust/bundled-C only — no Apple SDK in the build image, so macOS-framework-linking crates cannot build) |
+| **7 platforms required** | linux, darwin, windows × amd64/arm64; freebsd × amd64 (freebsd/arm64 is Go-only — Rust Tier 3; the build image ships no Apple SDK but stubs `CoreFoundation`, `Foundation`, `IOKit`, `OpenDirectory`, `Security`, `SystemConfiguration` and `libobjc` under its `SDKROOT`, so darwin links the crates this document names; another framework or symbol fails at the link step and is added to the image's stubs or the crate is not used) |
 | **Binary naming** | `{project_name}-{os}-{arch}` (windows adds `.exe`) |
 | **NEVER use -musl suffix** | Alpine builds are NOT musl-specific |
 | **Build source** | ALWAYS `./src` directory |
@@ -61034,7 +61034,7 @@ Because the PROXY header is sent on every connection, the `HiddenServicePort` ta
 ```toml
 [dependencies]
 # HTTP client with SOCKS5 proxy support for Tor outbound
-# reqwest 0.12: 0.13 verifies through the platform verifier, which links Apple frameworks that the macOS cross build has no SDK for
+# reqwest 0.12: 0.13 verifies through the platform verifier, which reads the system trust store; this document embeds the Mozilla roots
 reqwest = { version = "0.12", default-features = false, features = ["json", "socks", "rustls-tls-webpki-roots-no-provider"] }
 # gunzip of the NVD data feeds (pure Rust backend)
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }

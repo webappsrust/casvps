@@ -977,7 +977,7 @@ Every project ships workflow files for all five CI/CD providers. Same gates, dif
 
 **GitHub Actions job ordering (`needs:`):**
 - `ci.yml`: `lint`, `test`, `secret-scan`, `workflow-policy`, `vuln-scan` in parallel → `build` (needs lint + test); coverage collection and the 60% enforcement are steps of the `test` job, never a separate job; `image-scan` has no `needs` (it builds its own image, so the weekly schedule still runs it); security jobs also run on weekly schedule via `if:` conditions
-- `licenses.yml`: the one `check-licenses` job, independent of `ci.yml` (on GitLab and Jenkins a project that automates the check runs the same `scripts/verify-licenses.sh` in the `security` stage and the `Security` stage); it is the GitHub, Gitea and Forgejo form of the check
+- `licenses.yml` (recommended, not required): the one `check-licenses` job, independent of `ci.yml` (on GitLab and Jenkins a project that automates the check runs the same `scripts/verify-licenses.sh` in the `security` stage and the `Security` stage); it is the GitHub, Gitea and Forgejo form of the check
 - `release.yml`: `build` → `release` (needs: build)
 - Cross-workflow ordering via branch protection; never `workflow_run`
 
@@ -6198,7 +6198,7 @@ Full license: https://spdx.org/licenses/BSD-3-Clause.html
 
 ### Automated License Checking
 
-**Projects SHOULD automate license verification:**
+**Projects SHOULD automate license verification (recommended, not required: a project without `licenses.yml` is compliant, and the license rules apply either way):**
 
 ```yaml
 # .github/workflows/licenses.yml
@@ -6521,6 +6521,7 @@ PROJECT_ORG=$(git remote get-url origin 2>/dev/null | sed -E 's|.*/([^/]+)/[^/]+
 │   └── workflows/
 │       ├── ci.yml          # Build, test, lint, coverage, security jobs
 │       ├── release.yml     # Stable releases
+│       ├── licenses.yml    # License check (recommended)
 │       ├── beta.yml        # Beta releases
 │       ├── devel.yml       # Devel builds
 │       ├── docker.yml      # Docker images
@@ -6529,6 +6530,7 @@ PROJECT_ORG=$(git remote get-url origin 2>/dev/null | sed -E 's|.*/([^/]+)/[^/]+
 │   └── workflows/
 │       ├── ci.yml          # Build, test, lint, coverage, security jobs
 │       ├── release.yml     # Stable releases
+│       ├── licenses.yml    # License check (recommended)
 │       ├── beta.yml        # Beta releases
 │       ├── devel.yml       # Devel builds
 │       └── docker.yml      # Docker images
@@ -47352,7 +47354,7 @@ All Docker builds mount host directories to persist the Cargo download caches, s
 7. Enforces 60% line coverage via `cargo llvm-cov`
 8. Container removed after completion (`--rm`)
 9. Then runs `./tests/run_tests.sh` (the basic tier of Phase 2): it builds the local-platform debug binaries and checks that the server starts without errors and that `--help`, `--version` and the CLI work
-10. A green `make test` proves the code-quality gates CI runs (vet, static analysis, vulnerability and shell checks, tests, coverage) for the same commit. The CI-only checks (the license check, which is its own workflow `licenses.yml` of "Automated License Checking" and not a job of `ci.yml`, secret scan, workflow policy, image scan, browser E2E) are not part of `make test`: each has its own local command (PART 28 and the testing part), and the pre-commit gate tests the tree being committed (uncommitted changes outside the commit are stashed, or a clean checkout of the commit is used), never a working tree that CI cannot see
+10. A green `make test` proves the code-quality gates CI runs (vet, static analysis, vulnerability and shell checks, tests, coverage) for the same commit. The CI-only checks (the license check, which, where the project automates it, is its own workflow `licenses.yml` of "Automated License Checking" and not a job of `ci.yml`, secret scan, workflow policy, image scan, browser E2E) are not part of `make test`: each has its own local command (PART 28 and the testing part), and the pre-commit gate tests the tree being committed (uncommitted changes outside the commit are stashed, or a clean checkout of the commit is used), never a working tree that CI cannot see
 
 **Test host and static linking.** The `casjaysdev/rust` image's host is `x86_64-unknown-linux-musl`, and a static-linked host cannot build proc-macro crates (`askama_derive`, `thiserror`, `serde_derive`, ...): Cargo stops with "cannot produce proc-macro for `...` as the target `x86_64-unknown-linux-musl` does not support these crate types". So `+crt-static` is NEVER set through `RUSTFLAGS`, `[build] rustflags` or a `[target.*]` entry that a command without `--target` reads; the unit-test commands (`cargo test`, `cargo clippy`, `cargo llvm-cov`) run with no static flag and no `--target`, which builds and runs the tests on the image's host (dynamic musl). The static flag belongs to the release and cross builds only: it lives in `.cargo/release-paths.toml`, which only a release command loads, and that command names `--target`, which keeps build scripts and proc-macros out of its reach, and the artifact is then checked static (`file`/`ldd`) as the build steps require. Verified in the image: a crate using `askama` tests green with no flag, fails with the error above under `RUSTFLAGS="-C target-feature=+crt-static"`, and builds and tests green with `--target x86_64-unknown-linux-musl` plus the flag given by `--config`; the same flag read from the `[target.x86_64-unknown-linux-musl]` table of `.cargo/release-paths.toml` reaches rustc together with the path remapping for the release command and is absent from a plain `cargo build`. Procedural macros, `build.rs` scripts and their build-dependencies are HOST tools, not part of the runtime target: they build on that dynamic host, so a rule such as "every crate compiles with `--target x86_64-unknown-linux-musl`" covers only the code that ships in the binary.
 
@@ -49380,6 +49382,7 @@ networks:
 | `docker.yml` | Version tag, eligible code-changing push to main/beta + daily at 4am UTC | Standard Docker image (`build-standard` job) + devel image (`build-devel` job, `:devel`, built from `docker/Dockerfile.dev`) |
 | `docker-aio.yml` | Version tag, eligible code-changing push to main/beta (documentation-only pushes filtered) | All-in-one Docker image (`-aio` tags) — the only image type with its own dedicated workflow file |
 | `docs.yml` | Push to `main` that changes `docs/**`, `mkdocs.yml` or the workflow itself, and `workflow_dispatch` (GitHub only) | MkDocs build; GitHub Pages deploy while the repository variable `DOCS_PAGES` is `true` (PART 30) |
+| `licenses.yml` | Code-changing push and pull request (documentation-only filtered), `workflow_dispatch` | Dependency license check (recommended, not required) |
 
 **Note:** By default Rust projects have no `build-toolchain.yml` or `docker/Dockerfile.build`. CI jobs use `container: image: casjaysdev/rust:latest` directly — no `ensure-build-image` gate, no toolchain image build step. A genuine custom need is the only exception, and then `Dockerfile.build` MUST be `FROM casjaysdev/rust:latest` with the standard toolchain workflow pattern.
 
@@ -50848,6 +50851,7 @@ For self-hosted runners, change `runs-on: ubuntu-26.04` to your runner label.
 | `devel.yml` | Daily at 3am UTC + eligible code-changing push to main (documentation-only pushes filtered) | Devel builds |
 | `docker.yml` | Version tag, eligible code-changing push to main/beta + daily at 4am UTC | Standard Docker image (`build-standard` job) + devel image (`build-devel` job, `:devel`, built from `docker/Dockerfile.dev`) |
 | `docker-aio.yml` | Version tag, eligible code-changing push to main/beta (documentation-only pushes filtered) | All-in-one Docker image (`-aio` tags) — the only image type with its own dedicated workflow file |
+| `licenses.yml` | Code-changing push and pull request (documentation-only filtered), `workflow_dispatch` | Dependency license check (recommended, not required) |
 
 > **Note:** Rust projects do not use a `build-toolchain.yml` on Gitea/Forgejo either. Use `container: image: casjaysdev/rust:latest` directly in each build job.
 
@@ -75384,6 +75388,7 @@ make docker
 - [ ] NO `build-toolchain.yml` — Rust projects use `casjaysdev/rust:latest` directly; never create a toolchain image workflow
 - [ ] release.yml - Stable releases (cargo-dist)
 - [ ] beta.yml - Beta releases
+- [ ] licenses.yml - License check (recommended, not required)
 - [ ] devel.yml - Daily builds and eligible code-changing pushes to `main`; documentation-only pushes are filtered
 - [ ] docker.yml - Docker image builds
 - [ ] docker-aio.yml - All-in-one Docker image builds (`-aio` tags)

@@ -59748,7 +59748,7 @@ no separate Makefile target is needed.
 
 **Date and time layouts.** Each language's locale file provides `format.date`, `format.time` and `format.datetime` layouts (en `%m/%d/%Y`, `%-I:%M %p` and `%B %d, %Y at %H:%M:%S %Z`; de `%d.%m.%Y`, `%H:%M` and `%d.%m.%Y %H:%M:%S %Z`; es, fr and it `%d/%m/%Y`, `%H:%M` and `%d/%m/%Y %H:%M:%S %Z`; ar `%d/%m/%Y`, `%-I:%M %p` and `%d/%m/%Y %-I:%M:%S %p %Z`, written with the Arabic-Indic digits and day-period word of the ar-SA column below); every shipped language (every entry of the locale registry and its embedded locale file) sets all three, and the table below shows examples only. An account's `date_format` or `time_format` other than `auto` replaces the date or time part of the layout for that account; `auto`, the default, keeps the language's layout.
 
-**Time zone for formatting.** `zone` is a zone argument (a `jiff::tz::TimeZone`) that the caller resolves once per request, in this order: (1) a Tor request, `UTC` ("Tor Timestamp Normalization"); (2) a signed-in user's `timezone` preference (IANA name; unset or Auto-detect means none; an admin has no timezone preference); (3) the server timezone (`TZ`, default `America/New_York`). The zone is never read from global state and never from the request's `Accept-Language`. This order is the server's; the client binaries (CLI, TUI and the agent's own output) run on the user's machine and format in that machine's zone (`TZ` when set, else the operating-system zone). A stored zone that is not a valid IANA name is treated as unset. API bodies, logs and audit entries are not affected: they stay RFC 3339 UTC.
+**Time zone for formatting.** `zone` is a zone argument (a `jiff::tz::TimeZone`) resolved once per request, before anything is formatted, in this order: (1) a Tor request, `UTC` ("Tor Timestamp Normalization"); (2) a signed-in user's `timezone` preference (IANA name; unset or Auto-detect means none; an admin has no timezone preference); (3) the server timezone (`TZ`, default `America/New_York`). The formatter itself reads no zone from global state, and the zone is never taken from the request's `Accept-Language`. This order is the server's; the client binaries (CLI, TUI and the agent's own output) run on the user's machine and format in that machine's zone (`TZ` when set, else the operating-system zone). A stored zone that is not a valid IANA name is treated as unset. API bodies, logs and audit entries are not affected: they stay RFC 3339 UTC.
 
 | Format Type | Example (en-US) | Example (de-DE) | Example (ar-SA) | Example (it-IT) |
 |-------------|-----------------|-----------------|-----------------|-----------------|
@@ -73678,7 +73678,7 @@ Does your app serve public-facing content for users?
 
 - One verified name serves every use its owner switches on, with no second TXT record: `example.com` verified for DNS hosting lets `panel.example.com` serve the web UI
 - Each use has its own on/off state, status, limits and settings. Switching one on, suspending or removing it never changes another: a web domain manages no zone and accepts no mail
-- For web that state is `web_enabled`; a name verified for another use only is a `custom_domains` row with it off
+- For web that state is `web_enabled`, set when the domain is added (default on; a name verified for another use only is a `custom_domains` row with it off) and switched at any time by the user, or an organization owner or admin. Off: the name answers `404` for web, gets no certificate renewal and is never a canonical domain; its other uses and settings stay
 - "Domain Target" is a web setting
 
 ## Feature Configuration
@@ -73810,7 +73810,7 @@ CREATE TABLE IF NOT EXISTS custom_domain_audit (
     domain_id       INTEGER REFERENCES custom_domains(id) ON DELETE NO ACTION,
     -- snapshot of the domain name taken when the row is written, so a row stays readable after the domain is gone
     domain_name     TEXT NOT NULL,
-    -- created, verified, ssl_issued, target_changed, subdomains_changed, suspended, deleted
+    -- created, verified, ssl_issued, target_changed, subdomains_changed, web_changed, suspended, deleted
     action          TEXT NOT NULL,
     -- user, org, admin, system
     actor_type      TEXT NOT NULL,
@@ -73987,7 +73987,7 @@ pub async fn custom_domain_middleware(
 | Case | Rule |
 |------|------|
 | **With a request** | The host the request was accepted on is the host of EVERY absolute URL of that response (except a link to something a targeted domain does not serve, which uses `{fqdn}`; "Domain Target"): links, forms, redirects, the canonical link, the sitemap and feed entries. That host is the primary host (`{fqdn}`) or an ACTIVE custom domain of the resolution flow above; an active custom domain is an own host ("Own-origin trust", PART 8), so a `Host` that is neither is never copied into a URL. A page requested on the primary host never links to a custom domain, and a page requested through one custom domain never links to another domain of the same owner |
-| **No request** (an email, a background notification, a feed or export built by the scheduler) | A link to a resource that belongs to an owner (an article, a subscription, a profile) uses that owner's CANONICAL domain: among the owner's domains that serve the resource (those targeting it first, then those serving the main namespace, "Domain Target") with `status = 'active'` the one with the earliest `verified_at` (the lowest `id` breaks a tie). The owner has none: the link uses the primary host (`server.public_origin` when set, else `{fqdn}`). An email about the recipient's own account (verification, password, security, activation) never uses a custom domain: it uses `server.public_origin` or `{fqdn}` |
+| **No request** (an email, a background notification, a feed or export built by the scheduler) | A link to a resource that belongs to an owner (an article, a subscription, a profile) uses that owner's CANONICAL domain: among the owner's domains that serve the resource (web-enabled ones only; those targeting it first, then those serving the main namespace, "Domain Target") with `status = 'active'` the one with the earliest `verified_at` (the lowest `id` breaks a tie). The owner has none: the link uses the primary host (`server.public_origin` when set, else `{fqdn}`). An email about the recipient's own account (verification, password, security, activation) never uses a custom domain: it uses `server.public_origin` or `{fqdn}` |
 | **Scheme and port** | `https` and the default port for a custom domain (`features.custom_domains.require_ssl` is `true` by default); the primary host keeps the rules of "Scheme without a request" |
 | **Changes** | A domain that stops being `active` (suspended, failed verification, removed) leaves the selection at the next URL built; the next domain takes over by the same rule, and with none the link uses the primary host. A link already sent keeps pointing at the old domain, which answers its status page ("Domain Resolution Flow"); the same resource stays reachable on the primary host |
 | **Tests** | An owner with two active domains: a request through the second links only to the second; a request on the primary host links only to the primary host; an email about the owner's resource uses the domain with the earliest `verified_at`; suspending that domain moves the next email to the other domain, and suspending both moves it to the primary host; an account email never uses a custom domain |
@@ -74006,6 +74006,7 @@ Every `POST` row is a CSRF-protected form that calls the same service as its pai
 | `/users/domains/{domain}` | GET | Domain details and management |
 | `/users/domains/{domain}/target` | POST | Choose what the domain serves (`POST /api/{api_version}/users/domains/{domain}/target`) |
 | `/users/domains/{domain}/subdomains` | POST | Switch subdomain covering on or off (`POST /api/{api_version}/users/domains/{domain}/subdomains`) |
+| `/users/domains/{domain}/web` | POST | Switch web use on or off (`POST /api/{api_version}/users/domains/{domain}/web`) |
 | `/users/domains/{domain}/dns` | GET | DNS configuration instructions |
 | `/users/domains/{domain}/ssl` | GET | SSL configuration |
 | `/users/domains/{domain}/ssl` | POST | Configure SSL with the provider and credential fields (`POST /api/{api_version}/users/domains/{domain}/ssl`) |
@@ -74026,6 +74027,7 @@ The same rows and rules as the user domains, scoped by `{slug}` and restricted t
 | `/orgs/{slug}/domains/{domain}` | GET | Domain details and management |
 | `/orgs/{slug}/domains/{domain}/target` | POST | Choose what the domain serves (`POST /api/{api_version}/orgs/{slug}/domains/{domain}/target`) |
 | `/orgs/{slug}/domains/{domain}/subdomains` | POST | Switch subdomain covering on or off (`POST /api/{api_version}/orgs/{slug}/domains/{domain}/subdomains`) |
+| `/orgs/{slug}/domains/{domain}/web` | POST | Switch web use on or off (`POST /api/{api_version}/orgs/{slug}/domains/{domain}/web`) |
 | `/orgs/{slug}/domains/{domain}/dns` | GET | DNS configuration instructions |
 | `/orgs/{slug}/domains/{domain}/ssl` | GET | SSL configuration |
 | `/orgs/{slug}/domains/{domain}/ssl` | POST | Configure SSL (`POST /api/{api_version}/orgs/{slug}/domains/{domain}/ssl`) |
@@ -74055,6 +74057,7 @@ The same rows and rules as the user domains, scoped by `{slug}` and restricted t
 | `/api/{api_version}/users/domains/{domain}` | GET | Get domain details |
 | `/api/{api_version}/users/domains/{domain}/target` | POST | Choose what the domain serves (`{"target": ...}`) |
 | `/api/{api_version}/users/domains/{domain}/subdomains` | POST | Switch subdomain covering on or off (`{"cover_subdomains": false}`) |
+| `/api/{api_version}/users/domains/{domain}/web` | POST | Switch web use on or off (`{"web_enabled": false}`) |
 | `/api/{api_version}/users/domains/{domain}` | DELETE | Remove domain |
 | `/api/{api_version}/users/domains/{domain}/verify` | POST | Trigger verification |
 | `/api/{api_version}/users/domains/{domain}/dns` | GET | Get DNS records to configure |
@@ -74071,6 +74074,7 @@ The same rows and rules as the user domains, scoped by `{slug}` and restricted t
 | `/api/{api_version}/orgs/{slug}/domains/{domain}` | GET | Org owner/admin | Get domain details; same response schema as user domains |
 | `/api/{api_version}/orgs/{slug}/domains/{domain}/target` | POST | Org owner/admin | Choose what the domain serves; same request and response as user domains |
 | `/api/{api_version}/orgs/{slug}/domains/{domain}/subdomains` | POST | Org owner/admin | Switch subdomain covering on or off; same request and response as user domains |
+| `/api/{api_version}/orgs/{slug}/domains/{domain}/web` | POST | Org owner/admin | Switch web use on or off; same request and response as user domains |
 | `/api/{api_version}/orgs/{slug}/domains/{domain}` | DELETE | Org owner/admin | Remove the domain; same response as user-domain deletion |
 | `/api/{api_version}/orgs/{slug}/domains/{domain}/verify` | POST | Org owner/admin | Trigger TXT verification; same request/response as user-domain verification |
 | `/api/{api_version}/orgs/{slug}/domains/{domain}/dns` | GET | Org owner/admin | Get DNS records to configure; same response schema as user domains |
@@ -74117,6 +74121,7 @@ Response:
     "id": 123,
     "domain": "api.mycompany.com",
     "target": {"type": "profile", "id": 123},
+    "web_enabled": true,
     "cover_subdomains": true,
     "status": "pending",
     "verification_status": "pending",
@@ -74725,6 +74730,7 @@ When implementing custom domains for a project:
 - [ ] Let the owner choose what each domain serves ("Domain Target")
 - [ ] Serve subdomains of a verified domain without re-verification, for every use ("Covered Subdomains")
 - [ ] Let each owner switch subdomain covering per domain (`cover_subdomains`)
+- [ ] Let each owner switch web use per domain (`web_enabled`)
 - [ ] Create user web routes (/users/domains/*)
 - [ ] Create user API routes (/api/{api_version}/users/domains/*)
 - [ ] Create org web/API routes (if orgs supported)

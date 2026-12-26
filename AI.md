@@ -73726,6 +73726,10 @@ CREATE TABLE IF NOT EXISTS custom_domains (
     -- FK to users or orgs
     owner_id            INTEGER NOT NULL,
 
+    -- What the domain serves ("Domain Target"): '' and NULL are the owner's main namespace
+    target_type         TEXT NOT NULL DEFAULT '',
+    target_id           INTEGER,
+
     -- Domain info
     -- The custom domain
     domain              TEXT NOT NULL UNIQUE,
@@ -73789,7 +73793,7 @@ CREATE TABLE IF NOT EXISTS custom_domain_audit (
     domain_id       INTEGER REFERENCES custom_domains(id) ON DELETE NO ACTION,
     -- snapshot of the domain name taken when the row is written, so a row stays readable after the domain is gone
     domain_name     TEXT NOT NULL,
-    -- created, verified, ssl_issued, suspended, deleted
+    -- created, verified, ssl_issued, target_changed, suspended, deleted
     action          TEXT NOT NULL,
     -- user, org, admin, system
     actor_type      TEXT NOT NULL,
@@ -73801,6 +73805,21 @@ CREATE TABLE IF NOT EXISTS custom_domain_audit (
 
 CREATE INDEX IF NOT EXISTS idx_domain_audit_domain ON custom_domain_audit(domain_id);
 ```
+
+## Domain Target
+
+**Custom domains belong to users and organizations (teams included), never to the server: the server's own address is `{fqdn}`. The owner chooses what each domain serves.**
+
+| Rule | Behavior |
+|------|----------|
+| **Targets** | The owner's main namespace, or one of the owner's resources of a type that IDEA.md declares domain-targetable (a profile, a site, a blog). With no such type declared, every domain serves the main namespace and no target control is shown |
+| **One per domain** | A domain serves exactly one target; several domains may serve the same one. An owner with several profiles picks the profile for each domain |
+| **Choosing** | Optional when the domain is added (default: main namespace) and changeable at any time, by the user, or by an organization owner or admin. The target must belong to the domain's owner; anything else answers `404` |
+| **Effect** | Immediate: the resolver cache entry is dropped, no new verification or certificate is needed, and the change is audited as `target_changed` |
+| **Target removed** | A deleted or transferred target returns its domains to the main namespace, audited the same way |
+| **Serving** | `/` on the domain is the target; paths below it are the target's own |
+
+Stored as `target_type` (empty = main namespace) and `target_id`; given in requests and responses as `"target": null` or `"target": {"type": "profile", "id": 123}`.
 
 ## Domain Resolution Flow
 
@@ -73825,11 +73844,11 @@ Incoming Request: https://api.customer.com/path
    │   │
    │   └─► Valid → Serve with custom domain's cert
    │
-   └─► Route request to owner's resources
+   └─► Route request to the domain's target ("Domain Target")
        │
-       ├─► User-owned: Route to user's content/namespace
+       ├─► No target: the user's or org's main namespace
        │
-       └─► Org-owned: Route to org's resources/namespace
+       └─► Target set: that resource
 ```
 
 **Rust/Axum Implementation:**
@@ -73866,7 +73885,7 @@ impl DomainResolver {
         // Query database
         let domain = sqlx::query_as!(
             CustomDomain,
-            r#"SELECT id, owner_type, owner_id, domain, status, ssl_enabled,
+            r#"SELECT id, owner_type, owner_id, target_type, target_id, domain, status, ssl_enabled,
                       ssl_cert_pem, ssl_key_pem, ssl_expires_at
                FROM custom_domains
                WHERE domain = ? AND status = 'active'"#,
@@ -73925,8 +73944,8 @@ pub async fn custom_domain_middleware(
 
 | Case | Rule |
 |------|------|
-| **With a request** | The host the request was accepted on is the host of EVERY absolute URL of that response: links, forms, redirects, the canonical link, the sitemap and feed entries. That host is the primary host (`{fqdn}`) or an ACTIVE custom domain of the resolution flow above; an active custom domain is an own host ("Own-origin trust", PART 8), so a `Host` that is neither is never copied into a URL. A page requested on the primary host never links to a custom domain, and a page requested through one custom domain never links to another domain of the same owner |
-| **No request** (an email, a background notification, a feed or export built by the scheduler) | A link to a resource that belongs to an owner (an article, a subscription, a profile) uses that owner's CANONICAL domain: among the owner's domains with `status = 'active'` the one with the earliest `verified_at` (the lowest `id` breaks a tie). The owner has none: the link uses the primary host (`server.public_origin` when set, else `{fqdn}`). An email about the recipient's own account (verification, password, security, activation) never uses a custom domain: it uses `server.public_origin` or `{fqdn}` |
+| **With a request** | The host the request was accepted on is the host of EVERY absolute URL of that response (except a link to something a targeted domain does not serve, which uses `{fqdn}`; "Domain Target"): links, forms, redirects, the canonical link, the sitemap and feed entries. That host is the primary host (`{fqdn}`) or an ACTIVE custom domain of the resolution flow above; an active custom domain is an own host ("Own-origin trust", PART 8), so a `Host` that is neither is never copied into a URL. A page requested on the primary host never links to a custom domain, and a page requested through one custom domain never links to another domain of the same owner |
+| **No request** (an email, a background notification, a feed or export built by the scheduler) | A link to a resource that belongs to an owner (an article, a subscription, a profile) uses that owner's CANONICAL domain: among the owner's domains that serve the resource (its own target or the main namespace, "Domain Target") with `status = 'active'` the one with the earliest `verified_at` (the lowest `id` breaks a tie). The owner has none: the link uses the primary host (`server.public_origin` when set, else `{fqdn}`). An email about the recipient's own account (verification, password, security, activation) never uses a custom domain: it uses `server.public_origin` or `{fqdn}` |
 | **Scheme and port** | `https` and the default port for a custom domain (`features.custom_domains.require_ssl` is `true` by default); the primary host keeps the rules of "Scheme without a request" |
 | **Changes** | A domain that stops being `active` (suspended, failed verification, removed) leaves the selection at the next URL built; the next domain takes over by the same rule, and with none the link uses the primary host. A link already sent keeps pointing at the old domain, which answers its status page ("Domain Resolution Flow"); the same resource stays reachable on the primary host |
 | **Tests** | An owner with two active domains: a request through the second links only to the second; a request on the primary host links only to the primary host; an email about the owner's resource uses the domain with the earliest `verified_at`; suspending that domain moves the next email to the other domain, and suspending both moves it to the primary host; an account email never uses a custom domain |
@@ -73943,6 +73962,7 @@ Every `POST` row is a CSRF-protected form that calls the same service as its pai
 | `/users/domains/add` | GET | Add new custom domain form |
 | `/users/domains/add` | POST | Add the domain (`POST /api/{api_version}/users/domains`) |
 | `/users/domains/{domain}` | GET | Domain details and management |
+| `/users/domains/{domain}/target` | POST | Choose what the domain serves (`POST /api/{api_version}/users/domains/{domain}/target`) |
 | `/users/domains/{domain}/dns` | GET | DNS configuration instructions |
 | `/users/domains/{domain}/ssl` | GET | SSL configuration |
 | `/users/domains/{domain}/ssl` | POST | Configure SSL with the provider and credential fields (`POST /api/{api_version}/users/domains/{domain}/ssl`) |
@@ -73961,6 +73981,7 @@ The same rows and rules as the user domains, scoped by `{slug}` and restricted t
 | `/orgs/{slug}/domains/add` | GET | Add new custom domain form |
 | `/orgs/{slug}/domains/add` | POST | Add the domain (`POST /api/{api_version}/orgs/{slug}/domains`) |
 | `/orgs/{slug}/domains/{domain}` | GET | Domain details and management |
+| `/orgs/{slug}/domains/{domain}/target` | POST | Choose what the domain serves (`POST /api/{api_version}/orgs/{slug}/domains/{domain}/target`) |
 | `/orgs/{slug}/domains/{domain}/dns` | GET | DNS configuration instructions |
 | `/orgs/{slug}/domains/{domain}/ssl` | GET | SSL configuration |
 | `/orgs/{slug}/domains/{domain}/ssl` | POST | Configure SSL (`POST /api/{api_version}/orgs/{slug}/domains/{domain}/ssl`) |
@@ -73988,6 +74009,7 @@ The same rows and rules as the user domains, scoped by `{slug}` and restricted t
 | `/api/{api_version}/users/domains` | GET | List user's domains |
 | `/api/{api_version}/users/domains` | POST | Add new domain |
 | `/api/{api_version}/users/domains/{domain}` | GET | Get domain details |
+| `/api/{api_version}/users/domains/{domain}/target` | POST | Choose what the domain serves (`{"target": ...}`) |
 | `/api/{api_version}/users/domains/{domain}` | DELETE | Remove domain |
 | `/api/{api_version}/users/domains/{domain}/verify` | POST | Trigger verification |
 | `/api/{api_version}/users/domains/{domain}/dns` | GET | Get DNS records to configure |
@@ -74002,6 +74024,7 @@ The same rows and rules as the user domains, scoped by `{slug}` and restricted t
 | `/api/{api_version}/orgs/{slug}/domains` | GET | Org owner/admin | List that organization's domains; same pagination and response schema as user domains |
 | `/api/{api_version}/orgs/{slug}/domains` | POST | Org owner/admin | Add a domain using the user-domain create request; returns the created domain |
 | `/api/{api_version}/orgs/{slug}/domains/{domain}` | GET | Org owner/admin | Get domain details; same response schema as user domains |
+| `/api/{api_version}/orgs/{slug}/domains/{domain}/target` | POST | Org owner/admin | Choose what the domain serves; same request and response as user domains |
 | `/api/{api_version}/orgs/{slug}/domains/{domain}` | DELETE | Org owner/admin | Remove the domain; same response as user-domain deletion |
 | `/api/{api_version}/orgs/{slug}/domains/{domain}/verify` | POST | Org owner/admin | Trigger TXT verification; same request/response as user-domain verification |
 | `/api/{api_version}/orgs/{slug}/domains/{domain}/dns` | GET | Org owner/admin | Get DNS records to configure; same response schema as user domains |
@@ -74033,7 +74056,8 @@ Each route is scoped by both authenticated organization membership and `{slug}`;
 ```
 POST /api/{api_version}/users/domains
 {
-  "domain": "api.mycompany.com"
+  "domain": "api.mycompany.com",
+  "target": {"type": "profile", "id": 123}
 }
 
 Response:
@@ -74042,6 +74066,7 @@ Response:
   "data": {
     "id": 123,
     "domain": "api.mycompany.com",
+    "target": {"type": "profile", "id": 123},
     "status": "pending",
     "verification_status": "pending",
     "verification_token": "verify_abc123def456",
@@ -74560,15 +74585,15 @@ The discovered public IPs are safe to include in `/server/healthz` - same info a
 ### Domain List Page
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│ Custom Domains                                    [+ Add Domain] │
-├─────────────────────────────────────────────────────────────────┤
-│ Domain                    │ Status   │ SSL      │ Actions       │
-├───────────────────────────┼──────────┼──────────┼───────────────┤
-│ api.mycompany.com        │ ✅ Active │ 🔒 Valid │ [Manage]      │
-│ blog.example.org         │ ⏳ Pending│ ⚠️ None  │ [Verify][DNS] │
-│ old.domain.com           │ ❌ Error  │ ❌ Error │ [Fix][Delete] │
-└─────────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ Custom Domains                                                  [+ Add Domain] │
+├────────────────────────────────────────────────────────────────────────────────┤
+│ Domain                    │ Serves       │ Status   │ SSL      │ Actions       │
+├───────────────────────────┼──────────────┼──────────┼──────────┼───────────────┤
+│ api.mycompany.com         │ Work profile │ ✅ Active │ 🔒 Valid │ [Manage]      │
+│ blog.example.org          │ Blog profile │ ⏳ Pending│ ⚠️ None  │ [Verify][DNS] │
+│ old.domain.com            │ Main         │ ❌ Error  │ ❌ Error │ [Fix][Delete] │
+└────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### DNS Configuration Page
@@ -74646,6 +74671,7 @@ When implementing custom domains for a project:
 - [ ] Activate the feature with the declaration in the project's SPEC.md (PARTS 34, 35 and 36 are activated by that declaration only; there is no feature flag, and PART 1 forbids feature gating)
 - [ ] Create database tables (custom_domains, custom_domain_audit)
 - [ ] Implement domain resolver middleware
+- [ ] Let the owner choose what each domain serves ("Domain Target")
 - [ ] Create user web routes (/users/domains/*)
 - [ ] Create user API routes (/api/{api_version}/users/domains/*)
 - [ ] Create org web/API routes (if orgs supported)

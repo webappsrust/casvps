@@ -153,7 +153,7 @@ Every POST below is a plain `application/x-www-form-urlencoded` HTML form protec
 | GET | `/users/settings/privacy` | Current user's privacy settings | None | `GET /api/{api_version}/users/settings/privacy` |
 | GET | `/users/data/export` | Current user's privacy data export and deletion requests | None | `GET /api/{api_version}/users/data/requests/{request_id}` |
 | POST | `/users/data/export` | Request an encrypted personal data export | `current_password` and required second factor | `POST /api/{api_version}/users/data/export` |
-| GET | `/users/data/export/{export_id}` | Download a ready personal data export | None | `GET /api/{api_version}/users/data/export/{export_id}` |
+| GET | `/users/data/export/{id}` | Download a ready personal data export | None | `GET /api/{api_version}/users/data/export/{export_id}` |
 | GET | `/users/data/requests/{request_id}` | Read the current user's privacy request state | None | `GET /api/{api_version}/users/data/requests/{request_id}` |
 | POST | `/users/data/delete` | Request account deletion after a cooling-off period | `current_password`, required second factor, `confirm=true` | `POST /api/{api_version}/users/data/delete` |
 | POST | `/users/data/delete/{request_id}/cancel` | Cancel a queued account deletion | `current_password` and required second factor | `POST /api/{api_version}/users/data/delete/{request_id}/cancel` |
@@ -195,7 +195,6 @@ Every POST below is a plain `application/x-www-form-urlencoded` HTML form protec
 | POST | `/workspaces` | Create a workspace from an approved image | `image_id`, `name`, `runtime` (`docker` or `incus`), `cpus`, `memory_mb`, `disk_gb`, optional `host_id` (registered agent UUID, `agents.id`; empty means unassigned) | `POST /api/{api_version}/workspaces` |
 | POST | `/workspaces/{workspace_id}/operations` | Start, stop, or restart an owned workspace | `action` (`start`, `stop`, or `restart`) | `POST /api/{api_version}/workspaces/{workspace_id}/operations` |
 | POST | `/workspaces/{workspace_id}/console` | Open the workspace's declared console mode | `mode` is selected from the image's approved console descriptor; the server issues a short-lived session ticket | `POST /api/{api_version}/workspaces/{workspace_id}/console-sessions` |
-| GET | `/workspaces/{workspace_id}/console` | Browser WebSocket console session | One-time session ticket; workspace ownership is checked again at upgrade | `GET /api/{api_version}/workspaces/{workspace_id}/console` |
 | POST | `/workspaces/{workspace_id}/delete` | Delete an owned workspace and its data | `confirm` (workspace name, typed) | `DELETE /api/{api_version}/workspaces/{workspace_id}` |
 | GET | `/server/{admin_path}/workspace-registries` | Review and manage Kasm registry feeds and approved workspace images | None | `GET /api/{api_version}/server/{admin_path}/workspace-registries` |
 | POST | `/server/{admin_path}/workspace-registries` | Add a third-party Kasm registry feed | `name`, `url` (HTTPS) | `POST /api/{api_version}/server/{admin_path}/workspace-registries` |
@@ -226,8 +225,7 @@ Every POST below is a plain `application/x-www-form-urlencoded` HTML form protec
 | POST | `/server/{admin_path}/scheduler/{id}/enable` | Enable an eligible scheduled task | No fields besides CSRF token and submit ID | `POST /api/{api_version}/server/{admin_path}/scheduler/{id}/enable` |
 | POST | `/server/{admin_path}/scheduler/{id}/disable` | Disable an eligible scheduled task | No fields besides CSRF token and submit ID | `POST /api/{api_version}/server/{admin_path}/scheduler/{id}/disable` |
 | GET | `/server/{admin_path}/admins` | Signed-in administrator account and aggregate administrator count | None | `GET /api/{api_version}/server/{admin_path}/admins/count` |
-| GET | `/server/{admin_path}/admins/invite` | Create invitations and review only invitations created by the signed-in administrator | None | `GET /api/{api_version}/server/{admin_path}/admins/invites` |
-| POST | `/server/{admin_path}/admins/invite` | Create an administrator invitation and show its one-time URL | Optional `expires_at` (RFC 3339 UTC), `max_uses` (default 1; 1–100 or 0 for explicit unlimited use) | `POST /api/{api_version}/server/{admin_path}/admins/invite` |
+| POST | `/server/{admin_path}/admins/invite` | Create an administrator invitation from the form on `/server/{admin_path}/admins` and show its one-time URL | Optional `expires_at` (RFC 3339 UTC), `max_uses` (default 1; 1–100 or 0 for explicit unlimited use) | `POST /api/{api_version}/server/{admin_path}/admins/invite` |
 | POST | `/server/{admin_path}/admins/invites/{id}/revoke` | Revoke an invitation created by the signed-in administrator | No fields besides CSRF token and submit ID | `DELETE /api/{api_version}/server/{admin_path}/admins/invites/{id}` |
 | POST | `/server/{admin_path}/admins/{username}/disable` | Disable a currently signed-in administrator account | `reason` (10–500 characters) | `POST /api/{api_version}/server/{admin_path}/admins/{username}/disable` |
 | POST | `/server/{admin_path}/admins/{username}/enable` | Re-enable a known administrator account | `reason` (10–500 characters) | `POST /api/{api_version}/server/{admin_path}/admins/{username}/enable` |

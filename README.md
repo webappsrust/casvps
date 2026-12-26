@@ -3,6 +3,7 @@
 [![CI](https://github.com/webappsrust/casvps/actions/workflows/ci.yml/badge.svg)](https://github.com/webappsrust/casvps/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/webappsrust/casvps)](https://github.com/webappsrust/casvps/releases)
 [![License](https://img.shields.io/github/license/webappsrust/casvps)](LICENSE.md)
+[![Documentation](https://img.shields.io/badge/documentation-MkDocs-blue)](https://github.com/webappsrust/casvps/tree/main/docs)
 
 ## About
 
@@ -25,6 +26,8 @@ that run them.
   operations.
 - Use the browser interface, versioned API, or companion `casvps-cli` client.
 - Connect optional identity providers and operational integrations.
+- Use any of the six supported locales: English, Spanish, French, Arabic,
+  German, and Italian.
 
 ## Production
 
@@ -46,10 +49,10 @@ docker compose -f docker/docker-compose.yml up -d
 ```
 
 Configuration and application data are stored in `volumes/config` and
-`volumes/data`. Review [installation](docs/installation.md) and
-[configuration](docs/configuration.md) before exposing the management service.
-For a single-container option that bundles PostgreSQL, Valkey, Tor, and I2P,
-see the [all-in-one installation](docs/installation.md#all-in-one-container).
+`volumes/data`. Review the [installation and configuration guides](https://github.com/webappsrust/casvps/tree/main/docs)
+before exposing the management service. For a single-container option that
+bundles PostgreSQL, Valkey, Tor, and I2P, see the all-in-one installation
+guide in the [documentation tree](https://github.com/webappsrust/casvps/tree/main/docs).
 
 ### Linux binary and system service
 
@@ -69,7 +72,7 @@ optional `gui` feature provide the native client interface.
 casvps-cli --help
 ```
 
-See the [client guide](docs/cli.md) for installation, server discovery,
+See the [client guide](https://github.com/webappsrust/casvps/tree/main/docs) for installation, server discovery,
 configuration, authentication, and command usage. Client settings use each
 platform's per-user configuration, data, cache, and log directories.
 
@@ -80,7 +83,7 @@ Compose mounts configuration at `volumes/config` and application data at
 `volumes/data`. Keep these directories writable by the service, protect
 `secrets.yml`, and include the data directory in the deployment's backup plan.
 
-See the [configuration reference](docs/configuration.md) for listener,
+See the [configuration reference](https://github.com/webappsrust/casvps/tree/main/docs) for listener,
 networking, database, and secret settings.
 
 ## API
@@ -95,18 +98,18 @@ curl -q -LSsf https://YOUR_SERVER/api/v1/server/healthz
 ```
 
 Replace `YOUR_SERVER` with the server address. The browser API documentation is
-available at `/server/docs/swagger`; see the [API guide](docs/api.md) for the
+available at `/server/docs/swagger`; see the [API guide](https://github.com/webappsrust/casvps/tree/main/docs) for the
 route families and authentication model.
 
 ## Other
 
-- [Installation and deployment](docs/installation.md)
-- [Developer workspace catalog](docs/workspaces.md)
-- [Remote agent guide](docs/agent.md)
-- [Security guidance](docs/security.md)
-- [Integrations](docs/integrations.md)
-- [Translations](docs/translating.md)
-- [Troubleshooting and development notes](docs/development.md)
+- [Installation and deployment](https://github.com/webappsrust/casvps/tree/main/docs)
+- [Developer workspace catalog](https://github.com/webappsrust/casvps/tree/main/docs)
+- [Remote agent guide](https://github.com/webappsrust/casvps/tree/main/docs)
+- [Security guidance](https://github.com/webappsrust/casvps/tree/main/docs)
+- [Integrations](https://github.com/webappsrust/casvps/tree/main/docs)
+- [Translations](https://github.com/webappsrust/casvps/tree/main/docs)
+- [Troubleshooting and development notes](https://github.com/webappsrust/casvps/tree/main/docs)
 
 ## Development
 
@@ -120,8 +123,9 @@ make test
 ```
 
 The project uses `casjaysdev/rust:latest` and stores build output and Cargo
-caches in a project-scoped temporary directory. Read
-[development.md](docs/development.md) before running CI-equivalent checks.
+caches in a project-scoped temporary directory. Read the development guide in
+the [documentation tree](https://github.com/webappsrust/casvps/tree/main/docs)
+before running CI-equivalent checks.
 
 ## Disclaimer
 

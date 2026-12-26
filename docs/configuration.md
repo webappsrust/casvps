@@ -142,9 +142,9 @@ subsequent changes do not replace saved configuration.
 
 | Class | Variables or effect |
 |-------|---------------------|
-| Every start | `NO_COLOR`, `TERM`, `DOMAIN`, `HOSTNAME` (OS/container fallback only), `PORT`, `LISTEN`, `MODE`, `DEBUG`, `PID_FILE`, `TZ`, `{PROJECT_NAME}_OUTPUT_COLOR`, `{PROJECT_NAME}_OUTPUT_EMOJI`, and the directory variables below. |
+| Every start | `NO_COLOR`, `TERM`, `DOMAIN`, `HOSTNAME` (OS/container fallback only), `PUBLIC_ORIGIN`, `PORT`, `LISTEN`, `MODE`, `DEBUG`, `PID_FILE`, `TZ`, `{PROJECT_NAME}_OUTPUT_COLOR`, `{PROJECT_NAME}_OUTPUT_EMOJI`, and the directory variables below. |
 | Directory variables | `CONFIG_DIR`, `DATA_DIR`, `DATABASE_DIR`, `CACHE_DIR`, `LOG_DIR`, and `BACKUP_DIR`. These locate files and are never stored in `server.yml`. |
-| First run only | `APPLICATION_NAME`, `APPLICATION_TAGLINE`, `DATABASE_URL`, `DB_TYPE`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_TOKEN`, `CACHE_URL`, `CACHE_TYPE`, `CACHE_HOST`, `CACHE_PORT`, `CACHE_DB`, `CACHE_USER`, `CACHE_PASSWORD`, `I2P_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_TLS`, `SMTP_PASSWORD`, `SMTP_FROM_NAME`, and `SMTP_FROM_EMAIL`. They seed configuration once. Credentials are stored in `secrets.yml`. |
+| First run only | `APPLICATION_NAME`, `APPLICATION_TAGLINE`, `DATABASE_URL`, `DB_TYPE` (`DATABASE_DRIVER` is its deprecated alias; `DB_TYPE` wins if both differ), `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_TOKEN`, `CACHE_URL`, `CACHE_TYPE`, `CACHE_HOST`, `CACHE_PORT`, `CACHE_DB`, `CACHE_USER`, `CACHE_PASSWORD`, `I2P_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_TLS`, `SMTP_PASSWORD`, `SMTP_FROM_NAME`, and `SMTP_FROM_EMAIL`. They seed configuration once. Credentials are stored in `secrets.yml`. |
 | Until cluster join | `CLUSTER_API_KEY` and `CLUSTER_API_SERVER`; these are intended for automated cluster join and are ignored after a successful join. |
 | Command-scoped | `{PROJECT_NAME}_BACKUP_PASSWORD` and `{PROJECT_NAME}_BACKUP_PASSWORD_NEW` are read only by the named maintenance backup/restore commands; they are never logged. `{PROJECT_NAME}_UPDATE_ATTEMPT` is an internal self-update marker, not an operator setting. |
 

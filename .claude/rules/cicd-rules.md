@@ -16,7 +16,7 @@
 
 ## Key rules
 
-- Server artifacts follow SPEC.md Linux-only support; CLI artifacts follow all six AI.md client targets.
+- Server artifacts follow SPEC.md Linux-only support; CLI and agent artifacts follow all seven AI.md targets: Linux amd64/arm64, Darwin amd64/arm64, Windows amd64/arm64, and FreeBSD amd64.
 - Release channels, immutable tags, rolling devel behavior, checksums, SBOM, and release notes follow PART 28.
 - Verify workflow changes with the required provider gate in the primary session.
 

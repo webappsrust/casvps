@@ -9,7 +9,7 @@ hosts.
 ## Docker Compose
 
 The production Compose file is `docker/docker-compose.yml`. It publishes the
-web listener on `172.17.0.1:8006` to container port `80`, and publishes the
+web listener on `172.17.0.1:64580` to container port `80`, and publishes the
 guest network services on their protocol ports: DNS UDP/TCP 53, DNS-over-TLS
 TCP 853, DHCP UDP 67, and TFTP UDP 69 plus UDP 40000–40099. It also passes
 `/dev/kvm` and the host libvirt socket into the container. Start the host's
@@ -21,21 +21,21 @@ broadcasts; directly connected clients need a layer-2-capable deployment, and
 routed clients need a DHCP relay.
 
 Keep runtime data outside the source checkout. The Compose file's relative
-volume paths resolve to `../volumes` relative to its project directory. One
-way to place them under a persistent deployment directory is:
+volume paths resolve to `volumes/` under its project directory. One way to
+place them under a persistent deployment directory is:
 
 ```sh
 DEPLOY_DIR=/var/lib/casvps
-mkdir -p "$DEPLOY_DIR/compose" "$DEPLOY_DIR/volumes/config" "$DEPLOY_DIR/volumes/data"
+mkdir -p "$DEPLOY_DIR/compose/volumes/config" "$DEPLOY_DIR/compose/volumes/data"
 cp docker/docker-compose.yml "$DEPLOY_DIR/compose/docker-compose.yml"
 export LIBVIRT_GID="$(stat -c '%g' /run/libvirt/libvirt-sock)"
 docker compose --project-directory "$DEPLOY_DIR/compose" \
   -f "$DEPLOY_DIR/compose/docker-compose.yml" up -d
 ```
 
-With `compose/` below `DEPLOY_DIR`, the configured `../volumes` binds resolve
-to `DEPLOY_DIR/volumes`. Keep that directory persistent and protected, and
-include it in the backup plan. The web listener is bound to the Docker bridge;
+With `compose/` below `DEPLOY_DIR`, the `./volumes` binds resolve to
+`DEPLOY_DIR/compose/volumes`. Keep that directory persistent and protected,
+and include it in the backup plan. The web listener is bound to the Docker bridge;
 use a trusted reverse proxy to expose it to clients. To stop the installation,
 run `docker compose` with the same `LIBVIRT_GID`, `--project-directory` and `-f`
 options and replace `up -d` with `down`.
@@ -49,7 +49,7 @@ installation when the standard multi-service Compose deployment is not
 needed.
 
 Copy `docker/all-in-one.yml` into a persistent deployment directory and create
-the sibling `volumes/config` and `volumes/data` directories. The image stores
+`compose/volumes/config` and `compose/volumes/data` beside it. The image stores
 PostgreSQL, Valkey, and application data under the data mount. PostgreSQL's
 generated password is saved in `volumes/data/db/postgres/app-password` with
 owner-only permissions and reused across restarts. Treat both mounted
@@ -57,13 +57,13 @@ directories as sensitive and include them in the backup plan.
 
 ```sh
 DEPLOY_DIR=/var/lib/casvps-aio
-mkdir -p "$DEPLOY_DIR/compose" "$DEPLOY_DIR/volumes/config" "$DEPLOY_DIR/volumes/data"
+mkdir -p "$DEPLOY_DIR/compose/volumes/config" "$DEPLOY_DIR/compose/volumes/data"
 cp docker/all-in-one.yml "$DEPLOY_DIR/compose/all-in-one.yml"
 docker compose --project-directory "$DEPLOY_DIR/compose" \
   -f "$DEPLOY_DIR/compose/all-in-one.yml" up -d
 ```
 
-The sample binds the web listener to `172.17.0.1:8006`. Change that host-side
+The sample binds the web listener to `172.17.0.1:64580`. Change that host-side
 address and port to match the trusted reverse proxy on your system. For a
 non-default database name or user, set `DB_NAME` or `DB_USER` in the Compose
 environment before the first start. `DB_PASSWORD` is optional; when omitted,

@@ -14,6 +14,7 @@ Release assets are published for these client platforms:
 | macOS x86_64 | `casvps-cli-darwin-amd64` |
 | macOS Apple Silicon | `casvps-cli-darwin-arm64` |
 | Windows x86_64 | `casvps-cli-windows-amd64.exe` |
+| Windows ARM64 | `casvps-cli-windows-arm64.exe` |
 | FreeBSD x86_64 | `casvps-cli-freebsd-amd64` |
 
 Download the matching asset from [CasVPS Releases](https://github.com/webappsrust/casvps/releases). The release also includes checksums; verify the downloaded binary before installing it. The [installation guide](installation.md#companion-cli) covers first-run setup.
@@ -62,6 +63,11 @@ inside the config directory. An absolute custom config path must already exist
 and is read-only to the client.
 
 ## Commands
+
+The global `--format` option accepts `table`, `json`, or `plain` and overrides
+`CASVPS_OUTPUT_FORMAT`, which in turn overrides `output.format` in `cli.yml`.
+The format environment variable applies to command output; it is not used for
+interactive TUI/GUI screens.
 
 ```text
 casvps-cli discover

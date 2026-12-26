@@ -70,6 +70,14 @@ Configuration layers are `agent.yml` followed by alphabetically ordered
 `agent.d/*.yml` and `agent.d/*.yaml` overrides. Both the files and directory
 must be private to the agent owner.
 
+Environment overrides are `CASVPS_AGENT_SERVER_PRIMARY`,
+`CASVPS_AGENT_TOKEN`, `CASVPS_AGENT_HOSTNAME`,
+`CASVPS_AGENT_COLLECTION_INTERVAL`, `CASVPS_OUTPUT_COLOR`,
+`CASVPS_OUTPUT_EMOJI`, and `CASVPS_DEBUG`. `TOKEN` is a fallback credential
+source when `CASVPS_AGENT_TOKEN` is unset. `DOMAIN` and `PORT` provide a
+server URL only when `CASVPS_AGENT_SERVER_PRIMARY` is unset. These values
+override the loaded configuration for the current process.
+
 Logs use plain text in `{log_dir}/agent.log` unless `log.file` selects another
 path. `log.rotate` supports time periods, size limits, or both; `log.keep`
 supports `none`, a count, a day/week/month duration, or `forever`.

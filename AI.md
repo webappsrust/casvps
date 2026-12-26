@@ -1332,7 +1332,7 @@ Quick reference: Accept `yes/no`, `true/false`, `1/0`, `on/off`, `enable/disable
 | Use external cron for scheduling | Use internal scheduler (PART 19) |
 | Add comments to JSON files | JSON has no comment syntax |
 | Use `-musl` suffix in binary names | Alpine builds are not musl-specific |
-| Store tokens/passwords in plaintext | Passwords: Argon2id; Tokens: SHA-256 hash |
+| Store tokens/passwords in plaintext | Passwords: Argon2id; Tokens: SHA-256 hash (credentials; a DNS verification token is a published challenge, PART 36 → "Verification Flow") |
 | Implement usage limits/quotas | Rate limits protect servers; usage limits extract money |
 | Create enterprise/premium tiers | All features free for all users, always |
 | Use singular directory names | Use plural: `handlers/`, `models/`, not `handler/`, `model/` |
@@ -74093,6 +74093,8 @@ Each route is scoped by both authenticated organization membership and `{slug}`;
 **Verification is via DNS TXT record: the owner publishes a server-issued token at `_verify.{domain}`.** This proves control of the domain and works even when the domain sits behind a CDN or proxy. The CNAME/A/AAAA records below are for routing traffic only — they are not the verification mechanism.
 
 **A name under an already verified domain of the same owner needs no TXT record, for any use ("Covered Subdomains").**
+
+**The verification token is a public challenge, not a credential:** it is published in DNS and grants nothing by itself. It is stored as issued, returned to the owner every time the domain or its DNS instructions are read, and the token rules for hashing, one-time display and redaction do not apply to it. Only the owner (and the admin) reads it through the app, and it is never used as authentication.
 
 **Every project feature that proves domain ownership** (for example a hosting-domain claim declared in IDEA.md) uses this same TXT contract: the `_verify.{domain}` record, the issued token, the lookup and the failure answers. A name verified once is verified for all of them, its subdomains included. No other proof method (an HTTP file, an e-mail) is added.
 

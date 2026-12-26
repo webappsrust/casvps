@@ -8694,19 +8694,30 @@ This applies to:
 | `da` | `iie` |
 | `hai` | `lie` |
 | `totally` | `noway` |
-| `sure` | `never` |
+| `sure` | `none` |
 | `ok` | `deny` |
 | `accept` | `reject` |
 | `allow` | `block` |
 | `grant` | `revoke` |
 | `y` | `n` |
 | `t` | `f` |
+| `always` | `never` |
+| `okay` | `nix` |
+| `ja` | `nee` |
+| `agree` | `disagree` |
+| `approve` | `decline` |
+| `permit` | `forbid` |
+| `include` | `exclude` |
+| `active` | `inactive` |
+| `confirm` | `cancel` |
 
 **Rules:**
 - Case-insensitive: `YES`, `yes`, `Yes` all → `true`
 - Internally convert all to `true` or `false`
 - Empty string or unset → use default value
-- Invalid value → depends on the input class. CONFIGURATION input (config files, environment variables, flags that configure the server) never errors: `ParseBoolOrDefault` warns once and ignores that layer's value, so the next lower layer applies (the built-in default last) and startup never stops (PART 5 "Invalid → default"). REQUEST input (API query parameters, form fields, JSON body fields) is an error: `ParseBool` returns it and the handler answers a validation error (`422`), never a silent default, except `POST /server/preferences` and `POST /server/preferences/sync`: their web forms drop invalid boolean fields and return `303` by the explicit preferences contract; their JSON API counterparts remain strict and return `400`
+- **Never hardcode a boolean:** every boolean that is read (configuration, environment, flag, form field, cookie, query, prompt reply) goes through these truthy/falsey words; never compare it with a literal `yes`, `no`, `1`, `0`, `true`, `false` or `on`.
+- **`ask` is neither truthy nor falsey:** it means ask the user. A setting that offers `ask` beside the boolean words prompts, and the reply is parsed with these words; an empty reply takes the prompt's default and any other unrecognized reply asks again. Where nobody can be asked (no TTY, a service, a non-interactive run) the prompt's default applies. On a setting that does not offer it, `ask` is an invalid value.
+- Invalid value → depends on the input class. CONFIGURATION input (config files, environment variables, flags that configure the server) never errors: `ParseBoolOrDefault` warns once and ignores that layer's value, so the next lower layer applies (the built-in default last) and startup never stops (PART 5 "Invalid → default"). REQUEST input (API query parameters, form fields, JSON body fields) is an error: `ParseBool` returns it and the handler answers a validation error (`422`), never a silent default, except `POST /server/preferences` and `POST /server/preferences/sync`: their web forms drop invalid boolean fields and return `303` by the explicit preferences contract; their JSON API counterparts remain strict and return `422`
 
 **Rust Implementation (`src/config/bool.rs`):**
 
@@ -8722,26 +8733,20 @@ pub enum BoolParseError {
 
 fn truthy_values() -> HashSet<&'static str> {
     [
-        "1", "y", "t",
-        "yes", "true", "on", "ok",
-        "enable", "enabled",
-        "yep", "yup", "yeah",
-        "aye", "si", "oui", "da", "hai",
-        "affirmative", "accept", "allow", "grant",
-        "sure", "totally",
+        "1", "y", "t", "yes", "true", "on", "ok", "okay",
+        "enable", "enabled", "yep", "yup", "yeah", "ja", "aye", "si",
+        "oui", "da", "hai", "affirmative", "accept", "allow", "grant", "agree",
+        "approve", "confirm", "permit", "include", "active", "sure", "totally", "always",
     ]
     .into()
 }
 
 fn falsy_values() -> HashSet<&'static str> {
     [
-        "0", "n", "f",
-        "no", "false", "off",
-        "disable", "disabled",
-        "nope", "nah", "nay",
-        "nein", "non", "niet", "iie", "lie",
-        "negative", "reject", "block", "revoke",
-        "deny", "never", "noway",
+        "0", "n", "f", "no", "false", "off", "disable", "disabled",
+        "nope", "nah", "nay", "nee", "nix", "nein", "non", "niet",
+        "iie", "lie", "negative", "reject", "block", "revoke", "deny", "disagree",
+        "decline", "cancel", "forbid", "exclude", "inactive", "noway", "never", "none",
     ]
     .into()
 }
@@ -8811,19 +8816,25 @@ if is_truthy(&flag_value) {
 
 // API request parameters
 async fn handle_request(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let include_deleted = parse_bool(
+    let include_deleted = match parse_bool(
         params.get("include_deleted").map(String::as_str).unwrap_or(""),
         false,
-    ).unwrap_or(false);
+    ) {
+        Ok(v) => v,
+        Err(_) => return StatusCode::UNPROCESSABLE_ENTITY.into_response(),
+    };
     // ...
 }
 
 // Form inputs
 async fn handle_form(Form(data): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let newsletter = parse_bool(
+    let newsletter = match parse_bool(
         data.get("subscribe_newsletter").map(String::as_str).unwrap_or(""),
         false,
-    ).unwrap_or(false);
+    ) {
+        Ok(v) => v,
+        Err(_) => return StatusCode::UNPROCESSABLE_ENTITY.into_response(),
+    };
     // ...
 }
 
@@ -22970,7 +22981,7 @@ pub async fn privacy_page(
 
     let ccpa_opted_out = jar
         .get("ccpa_opt_out")
-        .map(|c| c.value() == "true")
+        .map(|c| config::is_truthy(c.value()))
         .unwrap_or(false);
 
     let data = PrivacyTemplateData {
@@ -44132,7 +44143,7 @@ Shown on:
 | `keep_yearly` | 0 | ≥0 | Yearly backups (Jan 1st) - 0 = disabled |
 | `max_total_size` | `"10%"` | % or bytes | Hard size cap (e.g. `"10%"`, `"50G"`); `0` = disabled; overrides count limits |
 
-**Falsey Values (disable an optional retention field):** `0` and the falsy words of PART 5 "Boolean Handling" (`false`, `no`, `disable`, `disabled`, `off`, and the rest of that list), plus the word `none`, which is accepted ONLY for these retention fields and is not a boolean anywhere else (the boolean parser rejects it). They apply to `keep_weekly`, `keep_monthly`, `keep_yearly` and `max_total_size` only. `max_backups` cannot be disabled: its valid range is ≥1, and `0` or a falsey word is invalid (warn and use the default `1`, see the validation table).
+**Falsey Values (disable an optional retention field):** `0` and the falsy words of PART 5 "Boolean Handling" (`false`, `no`, `never`, `none`, `disable`, `off`, and the rest of that list). They apply to `keep_weekly`, `keep_monthly`, `keep_yearly` and `max_total_size` only. `max_backups` cannot be disabled: its valid range is ≥1, and `0` or a falsey word is invalid (warn and use the default `1`, see the validation table).
 
 **Configuration:**
 
@@ -65416,7 +65427,7 @@ See PART 5: Boolean Handling for the complete implementation.
 
 | Truthy | Falsey |
 |--------|--------|
-| `true`, `yes`, `on`, `1`, `enable`, `enabled` | `false`, `no`, `off`, `0`, `disable`, `disabled` (the common words; PART 5 holds the complete list, and `none` is not one of them) |
+| `true`, `yes`, `on`, `1`, `always`, `enable`, `enabled` | `false`, `no`, `off`, `0`, `never`, `none`, `disable`, `disabled` (the common words; PART 5 holds the complete list) |
 
 **Usage in flags:**
 ```bash

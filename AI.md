@@ -12599,331 +12599,6 @@ Exit Codes (0 success, 1 error, 2 usage; the codes above 2 this binary can retur
 
 **Directory mode is locked at process start.** System vs user paths are decided ONCE from the EUID at startup, before any privilege drop, and cached for the process lifetime. Never resolve `~` or `$HOME` after the privilege drop — the service account's HOME points at `{data_dir}` (e.g. `/var/lib/{internal_org}/{internal_name}`), so a late `$HOME` lookup nests user-style paths like `.local/share/Backups/` inside the system data dir.
 
-### Path Checks
-
-**Check the type, not just the name. This is the one place for the rules about what a path must be before it is used; other rules point here.**
-
-| Expected | Test |
-|----------|------|
-| Directory, or a link to one | `test -d` |
-| Regular file, or a link to one | `test -f` |
-| Program to run | `test -f` and `test -x` |
-| Socket, named pipe | `test -S`, `test -p` |
-| Anything | `test -e` |
-| Nothing | `! -e` and `! -L`: a broken link fails `-e` but still occupies the name |
-
-In code: `std::fs::metadata` with `is_dir()`, `is_file()` or `file_type()`, which follow links; for "nothing", `std::fs::symlink_metadata` returning `NotFound`.
-
-- **Missing:** a directory or file that may be created is created, with its parent directories; anything required that cannot be created is an error naming the path
-- **Wrong type:** an error that names the path, what was expected and what was found. It is never deleted, renamed or replaced to make it fit, with the one exception of "A file where a directory belongs"
-- **Not expected:** where nothing should be there, something there is an error or is left alone, never overwritten
-- **A check that fails for another reason** (permission denied, I/O error) is an error, not "missing"
-- **Links** count as what they point to, except where another rule of this document says a link is not followed or not accepted; a link is never replaced by a real file or directory
-- **Where another user or process could swap the path,** check what was actually opened (the handle), not only the name
-- **App directories:** startup creates them, because their parents may not be writable after the privilege drop. Any directory below one is created by whatever needs it, at any time, with the modes of "Directory Validation Rules"; no code fails merely because such a directory is missing, and being unable to create one on a writable filesystem is a bug in the app. `{backup_dir}` may be remote ("Backup Directory Fallback", PART 21)
-- Modes and ownership: "Directory Validation Rules". Which app paths may be links and how they resolve: "Symlinked App Paths"
-
-**A file where a directory belongs.** It is deleted and the directory created, and only when every one of these is true:
-
-- the path is, or is inside, the app's own directory tree (`.../{internal_org}/{internal_name}` and everything below it, or `/config/{project_name}` and `/data/{project_name}` in a container). Where it is does the deciding, not how it was named: a flag, variable or setting that points elsewhere never makes a file there deletable
-- what is there is a regular file: not a link, not a socket, pipe or device
-- the deletion is logged as a warning naming the path
-
-In doubt, do not delete: report the wrong type. The reverse never applies: a directory where a file is expected is never deleted.
-
-| Found where a directory is expected | Action |
-|-------------------------------------|--------|
-| `{config_dir}` at its default, `.../{internal_org}/{internal_name}`, is a regular file | Delete it, create the directory, log it |
-| `{config_dir}` set to `/etc/aliases`, or to any path outside that tree, and a file is there | **Do not delete.** Error naming the path |
-| A link, at the app's own path, that points to a file | **Do not delete.** The link was made on purpose: error |
-
-### Directory Validation Rules
-
-| Rule | Description |
-|------|-------------|
-| **Existence and type** | What must be there, creating what is missing, and wrong types: "Path Checks" |
-| **Permissions (root)** | Directories: `0755`, Files: `0644`, PID: `0644`, except the private paths below |
-| **Permissions (user)** | Directories: `0700`, Files: `0600`, PID: `0600` |
-| **Backup archives** | Created `0600`, owned by the service identity `{internal_name}:{internal_name}`. A root-run `--maintenance backup` (and any other root write into `{backup_dir}`) chowns every file and directory it creates to the service identity, so the service can later read, verify and prune them. A retention sweep that cannot delete a file logs a WARN with the path and mode, continues, and never fails the backup |
-| **Private paths (root AND user mode)** | Directories `0700` and files `0600`, whoever runs the server, on: `{config_dir}/server.yml`, `{config_dir}/secrets.yml`, `{config_dir}/setup_token.txt` (the setup-token hash, while setup is pending), `{config_dir}/server.d/` and its drop-ins, `{data_dir}/assets/`, `{config_dir}/ssl/`, `{config_dir}/tor/`, `{config_dir}/i2p/`, `{data_dir}/security/` and `{data_dir}/tor/` INCLUDING `tor/site/`, each with EVERYTHING below it. `secrets.yml` holds `server.token`, the encryption key and every other credential, and an operator may hand-write a secret into `server.yml` or a drop-in until the next start moves it, so those files are private too. Files and directories are CREATED with these modes (never created `0644`/`0755` and fixed later) |
-| **Private path enforcement** | `enforcePrivate` runs on every private path at every start, BEFORE the first read of `server.yml` and BEFORE any child process (tor, i2pd) is spawned. A wrong mode is FIXED, never reported as a config load failure; only a path that is neither private nor fixable stops the start, with an error naming the path and its mode (never any content). The unit test builds the tree at `0755`/`0644` and asserts every private path ends `0700`/`0600`, `tor/site` and `server.yml` included |
-| **Windows private ACL (system mode)** | Under `%ProgramData%` the inherited ACL lets `BUILTIN\Users` read, so every private path gets a PROTECTED ACL (inheritance removed) granting Full Control only to `NT SERVICE\{internal_name}` (the service identity), `NT AUTHORITY\SYSTEM` and `BUILTIN\Administrators`, applied to the directory with inheritance to its children (`icacls "{path}" /inheritance:r /grant:r "NT SERVICE\{internal_name}:(OI)(CI)F" "NT AUTHORITY\SYSTEM:(OI)(CI)F" "BUILTIN\Administrators:(OI)(CI)F"`, or the equivalent `SetNamedSecurityInfo` call). User mode keeps the ACL inherited from `%APPDATA%` and `%LOCALAPPDATA%`, which already is user-only. `enforcePrivate` applies it at every start like the Unix modes |
-| **PID directory (root)** | `/var/run/{internal_org}/{internal_name}/`, one directory per service, `0755`, owned by `{internal_name}:{internal_name}`, created in the root phase (PART 8 startup step 8b) or by the init script before the start. Never a directory shared between services of one org: a service account can then remove only its own PID file on shutdown and can never touch another service's |
-| **Validate writable** | Not being able to read and write an app directory is a major bug: fail fast. The one exception is `{backup_dir}`, which may be remote: the server starts and backups go to `{data_dir}/backup/` until it is back ("Backup Directory Fallback", PART 21) |
-| **Log on create** | Log directory creation at INFO level |
-| **Every start** | Creation, ownership and modes are checked and repaired on EVERY start (PART 8 startup steps 8a-8d, or step 9 in user mode), recursively on every app path except `{backup_dir}`, whose directory alone is handled; only an entry whose owner or mode differs is changed, and each repair is logged at INFO with the path and the old and new values |
-| **Never world-writable** | The only modes the app uses are `0700`/`0600` (private and user mode), `0755`/`0644` (general paths in system mode) and `2750`/`0640` (the audit log group, PART 8 step 8d3). No path the app owns is ever group- or world-writable (`0777`, `0666`, `0775`, `0664`, sticky `1777` included); such a bit is removed at the next start |
-
-### Symlinked App Paths
-
-**Any path the app owns may be a symlink to a place the operator chooses**, for example `{config_dir}/server.d` -> `/my_external_dir`, `{data_dir}/assets` -> `/srv/{some_dir}/assets`, or the SQLite file `{db_dir}/server.db` -> `/opt/databases/{project_name}/server.db`. The app uses the link as if the target were at that path.
-
-| Rule | Behavior |
-|------|----------|
-| **Which paths** | Every app directory (`{config_dir}`, `{data_dir}`, `{cache_dir}`, `{log_dir}`, `{backup_dir}`, `{db_dir}`, and every directory below them such as `server.d/`, `assets/`, `ssl/`, `tor/`) and every app file (`server.yml`, `secrets.yml`, the database files) may be a symlink; the target may be anywhere |
-| **Resolution** | Resolved once per start (the real path, all link levels), before the root phase uses it, and logged at INFO as `{path} -> {target}`. A dangling link to a missing DIRECTORY gets that directory created at the target (with its parents); a dangling link to a missing file is treated as the missing file (created at the target when the app creates that file). A link loop, or a link whose target cannot be resolved, is an error naming the path; for a required path it is a startup error, for an optional one a WARN and the feature stays off |
-| **Ownership and modes** | The every-start repair (PART 8 startup steps 8c and 8d, or step 9 in user mode) applies to the TARGET exactly as it would to the original path: the same owner and the same modes (`{backup_dir}`: the directory itself only). A target the service cannot change (an NFS root-squash mount, a read-only mount, a file the process does not own) is used as it is with ONE warning per start naming the path, under the same read-only rules as "Configuration Files" → Permissions, EXCEPT a private path ("Private paths") whose target group or others can access: it cannot be made private, so the start stops with the error of "Private path enforcement" |
-| **Nested links** | The recursive repair never follows a symlink it finds INSIDE an app tree: only the app paths above are resolved. A symlink inside an app tree (an individual drop-in in `server.d/`, an image in `assets/`) may point anywhere and is READ through the link, but the app never writes, chowns or chmods it; a change to a key that such a drop-in supplies is refused like any read-only file ("Where a change is written"), and an asset behind such a link cannot be replaced or deleted from the admin panel |
-| **SQLite** | The database is opened at its RESOLVED path, so SQLite's `-wal`, `-shm` and `-journal` files sit beside the real file, on the same filesystem; the target directory must be writable by the service user (it is repaired like the file). A backup copies the content of the target, and a restore writes through to the target, never replacing the link with a file |
-| **Never replaced** | The app never replaces a symlink with a real file or directory: an atomic write (temporary file, fsync, rename) happens in the TARGET's directory, and the old-layout rename of `yaml.d/` to `server.d/` renames the link, not its target |
-
-### Implementation
-
-```rust
-use std::fs;
-use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
-use anyhow::{Context, Result};
-
-// ensure_dir creates directory with proper permissions if it doesn't exist
-pub fn ensure_dir(path: &Path, is_root: bool) -> Result<()> {
-    let perm_mode = if is_root { 0o755 } else { 0o700 };
-
-    fs::create_dir_all(path)
-        .with_context(|| format!("failed to create directory {}", path.display()))?;
-
-    fs::set_permissions(path, fs::Permissions::from_mode(perm_mode))
-        .with_context(|| format!("failed to set permissions on {}", path.display()))?;
-
-    // Verify writable
-    let test_file = path.join(".write-test");
-    fs::write(&test_file, b"")
-        .with_context(|| format!("directory {} is not writable", path.display()))?;
-    let _ = fs::remove_file(&test_file);
-
-    Ok(())
-}
-
-// ensure_pid_file creates PID file directory and validates path
-pub fn ensure_pid_file(path: &Path, is_root: bool) -> Result<()> {
-    let dir = path.parent().unwrap_or(Path::new("."));
-    ensure_dir(dir, is_root)
-}
-```
-
-### PID File Handling
-
-**Stale PID detection is REQUIRED.** A crash or kill -9 leaves stale PID files.
-
-**Two PID files, never one:** the server's OWN PID file is `/var/run/{internal_org}/{internal_name}/{internal_name}.pid` (steps 11-12 of the startup). A service manager that needs a PID file of its own (OpenRC `pidfile` with `command_background=true`, FreeBSD `daemon -P`, SysV `start-stop-daemon --make-pidfile`) uses a DIFFERENT path, `/var/run/{internal_org}-{internal_name}.pid`; sharing the path makes the server read the supervisor's PID as its own and exit "already running".
-
-**Containers and Windows: no PID file.** On Windows the Service Control Manager tracks the process, so the PID file steps are skipped there too (`--status` on Windows asks the Service Control Manager for the service state and the health endpoint for health; when the SCM query itself fails (access denied, RPC error, service not installed) the report is still written, with the service state shown as `unknown` plus the failure class, and the exit code follows the health result alone). When `is_container()` is true, skip PID file creation and checking entirely (the `server.pid: true` config default is ignored, exactly as it is on Windows, where the setting has no effect). On Unix outside containers `server.pid: false` skips the PID file steps (11 and 12) entirely, so a second instance is then not detected by PID. The container runtime supervises the process, and PIDs are namespace-local - a PID file on a mounted volume read from the host or another container points at the wrong process or produces a false "already running".
-
-```rust
-use std::fs;
-use std::path::Path;
-use anyhow::Result;
-
-// check_pid_file checks if PID file exists and if the process is still running.
-// Returns (is_running, pid).
-pub fn check_pid_file(pid_path: &Path) -> Result<(bool, u32)> {
-    let data = match fs::read_to_string(pid_path) {
-        Ok(d) => d,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            // No PID file, not running
-            return Ok((false, 0));
-        }
-        Err(e) => return Err(e.into())
-    };
-
-    let pid: u32 = match data.trim().parse() {
-        Ok(p) => p,
-        Err(_) => {
-            // Corrupt PID file - remove it
-            let _ = fs::remove_file(pid_path);
-            return Ok((false, 0));
-        }
-    };
-
-    if !is_process_running(pid) {
-        // Stale PID file - remove it
-        let _ = fs::remove_file(pid_path);
-        return Ok((false, 0));
-    }
-
-    if !is_our_process(pid) {
-        // PID was reused by another process - remove stale file
-        let _ = fs::remove_file(pid_path);
-        return Ok((false, 0));
-    }
-
-    Ok((true, pid))
-}
-
-// Platform-specific process checks — see src/pid/pid_unix.rs and pid_windows.rs
-
-// own_exe_name is the file name of the running executable as installed. Users may rename any binary, so every identity check
-// compares against this value and never against the literal {project_name}; the -cli binary still differs because it is a
-// different file with its own name.
-pub fn own_exe_name() -> String {
-    std::env::current_exe()
-        .ok()
-        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
-        .unwrap_or_else(|| "{project_name}".to_string())
-}
-
-// --- src/pid/pid_unix.rs ---
-// #[cfg(unix)]
-
-// is_process_running checks if a process with given PID exists (Unix)
-#[cfg(unix)]
-pub fn is_process_running(pid: u32) -> bool {
-    // send signal 0 to check existence without delivering a signal
-    let rc = unsafe { libc::kill(pid as libc::pid_t, 0) };
-    if rc == 0 {
-        return true;
-    }
-    // EPERM means the process exists but belongs to another user - it IS running
-    std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
-}
-
-// is_our_process verifies the process is actually our binary (Unix)
-#[cfg(unix)]
-pub fn is_our_process(pid: u32) -> bool {
-    // Linux: read /proc/{pid}/exe symlink
-    let exe_link = format!("/proc/{}/exe", pid);
-    if let Ok(exe_path) = std::fs::read_link(&exe_link) {
-        return exe_path
-            .file_name()
-            .and_then(|n| n.to_str())
-            // Exact match against this binary's own (possibly renamed) name - substring matching would also match the -cli binary
-            .map(|n| n == own_exe_name())
-            .unwrap_or(false);
-    }
-    // macOS/BSD: fall back to ps
-    is_our_process_darwin(pid)
-}
-
-#[cfg(unix)]
-fn is_our_process_darwin(pid: u32) -> bool {
-    let output = std::process::Command::new("ps")
-        .args(["-p", &pid.to_string(), "-o", "comm="])
-        .output();
-    match output {
-        // Exact match against this binary's own (possibly renamed) name - substring matching would also match the -cli binary
-        Ok(o) => std::path::Path::new(String::from_utf8_lossy(&o.stdout).trim())
-            .file_name()
-            .map(|n| n.to_string_lossy() == own_exe_name())
-            .unwrap_or(false),
-        Err(_) => false
-    }
-}
-
-// --- src/pid/pid_windows.rs ---
-// #[cfg(windows)]
-
-// is_process_running checks if a process with given PID exists (Windows)
-#[cfg(windows)]
-pub fn is_process_running(pid: u32) -> bool {
-    use windows::Win32::System::Threading::{
-        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION
-    };
-    use windows::Win32::Foundation::CloseHandle;
-    unsafe {
-        match OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
-            Ok(handle) => {
-                let _ = CloseHandle(handle);
-                true
-            }
-            Err(_) => false
-        }
-    }
-}
-
-// is_our_process verifies the process is actually our binary (Windows)
-#[cfg(windows)]
-pub fn is_our_process(pid: u32) -> bool {
-    use windows::Win32::System::Threading::{
-        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
-        PROCESS_NAME_WIN32
-    };
-    use windows::Win32::Foundation::CloseHandle;
-    use windows::core::PWSTR;
-    unsafe {
-        let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
-            return false;
-        };
-        let mut buf = vec![0u16; 260];
-        let mut size = buf.len() as u32;
-        let ok = QueryFullProcessImageNameW(
-            handle,
-            PROCESS_NAME_WIN32,
-            PWSTR(buf.as_mut_ptr()),
-            &mut size,
-        )
-        .is_ok();
-        let _ = CloseHandle(handle);
-        if !ok {
-            return false;
-        }
-        let name = String::from_utf16_lossy(&buf[..size as usize]);
-        std::path::Path::new(&name)
-            .file_name()
-            .and_then(|n| n.to_str())
-            // Exact match (case-insensitive) against this binary's own (possibly renamed) name - substring matching would also match the -cli binary
-            .map(|n| n.to_lowercase() == own_exe_name().to_lowercase())
-            .unwrap_or(false)
-    }
-}
-
-// write_pid_file writes current process PID to file
-pub fn write_pid_file(pid_path: &Path) -> Result<()> {
-    // Containers: skip entirely - the runtime supervises the process, and a
-    // namespace-local pid in a PID file is wrong when read across namespaces
-    if is_container() {
-        return Ok(());
-    }
-
-    let (running, existing_pid) = check_pid_file(pid_path)?;
-    if running {
-        anyhow::bail!("already running (pid {})", existing_pid);
-    }
-    let pid = std::process::id();
-    fs::write(pid_path, pid.to_string())?;
-    Ok(())
-}
-
-// remove_pid_file removes PID file on shutdown
-pub fn remove_pid_file(pid_path: &Path) -> Result<()> {
-    fs::remove_file(pid_path)?;
-    Ok(())
-}
-```
-
-**Startup Flow:**
-
-```
-0. Running in a container (is_container()) -> skip PID file entirely
-1. Check if PID file exists
-   ├─► No  → Create PID file, start server
-   └─► Yes → Read PID from file
-             ├─► Process running AND is our binary → Exit "already running"
-             ├─► Process running BUT different binary → Remove stale, start
-             └─► Process not running → Remove stale, start
-```
-
-**Shutdown Flow:**
-
-```
-1. Receive SIGTERM/SIGINT
-2. Graceful shutdown, in this order:
-   a. Set the shutdown flag (readiness reports not-ready), then stop accepting new connections
-   b. Close long-lived connections (SSE, WebSocket, long-poll) with a clean close
-      (SSE: send `event: shutdown` then end the stream); clients reconnect with
-      backoff + jitter (SSE sends `retry: 3000`), they never wait on a dead socket
-   c. Drain in-flight requests (bounded by the shutdown timeout)
-   d. Stop child processes (Tor, I2P), close the database, then flush logs last
-3. Remove PID file
-4. Exit
-```
-
-**Important:**
-- Always remove PID file in signal handlers
-- Use drop guards + signal handler for cleanup
-- Check for stale PIDs on EVERY startup
-- Verify process identity to handle PID reuse
-
 ### Startup Never Fails (Degrade, Never Exit)
 
 **The server starts and stays up whenever it can serve anything. A dependency, dataset, migration, download, overlay or optional feature that fails never stops the process and never makes it restart in a loop.** A container that exits is restarted by its policy forever, and the site then shows only the service worker's offline page.
@@ -16622,8 +16297,341 @@ pub struct RequestId(pub String);
 4. **API Response URLs**: All URLs in API responses must be absolute, using detected values
 5. **Swagger/OpenAPI**: Server URL must be detected, not hardcoded
 
----
+## Files, Directories, Links and Sockets
 
+**Every rule about what is on disk, and what must be true before it is used, is in this sub-part; other sections point here.** Checking path strings from users is "Path Normalization & Validation".
+
+### Path Checks
+
+**Check the type, not just the name. This is the one place for the rules about what a path must be before it is used; other rules point here.**
+
+| Expected | Test |
+|----------|------|
+| Directory, or a link to one | `test -d` |
+| Regular file, or a link to one | `test -f` |
+| Program to run | `test -f` and `test -x` |
+| Socket, named pipe | `test -S`, `test -p` |
+| Anything | `test -e` |
+| Nothing | `! -e` and `! -L`: a broken link fails `-e` but still occupies the name |
+
+In code: `std::fs::metadata` with `is_dir()`, `is_file()` or `file_type()`, which follow links; for "nothing", `std::fs::symlink_metadata` returning `NotFound`.
+
+- **Missing:** a directory or file that may be created is created, with its parent directories; anything required that cannot be created is an error naming the path
+- **Wrong type:** an error that names the path, what was expected and what was found. It is never deleted, renamed or replaced to make it fit, with the one exception of "A file where a directory belongs"
+- **Not expected:** where nothing should be there, something there is an error or is left alone, never overwritten
+- **A check that fails for another reason** (permission denied, I/O error) is an error, not "missing"
+- **Links:** a test follows them. How app paths that are links resolve, what is never followed and that a link is never replaced: "Symlinked App Paths" below
+- **Where another user or process could swap the path,** check what was actually opened (the handle), not only the name
+- **App directories:** startup creates them, because their parents may not be writable after the privilege drop. Any directory below one is created by whatever needs it, at any time, with the modes of "Directory Validation Rules"; no code fails merely because such a directory is missing, and being unable to create one on a writable filesystem is a bug in the app. `{backup_dir}` may be remote ("Backup Directory Fallback", PART 21)
+- Modes and ownership: "Directory Validation Rules"
+
+**A file where a directory belongs.** It is deleted and the directory created, and only when every one of these is true:
+
+- the path is, or is inside, the app's own directory tree (`.../{internal_org}/{internal_name}` and everything below it, or `/config/{project_name}` and `/data/{project_name}` in a container). Where it is does the deciding, not how it was named: a flag, variable or setting that points elsewhere never makes a file there deletable
+- what is there is a regular file: not a link, not a socket, pipe or device
+- the deletion is logged as a warning naming the path
+
+In doubt, do not delete: report the wrong type. The reverse never applies: a directory where a file is expected is never deleted.
+
+| Found where a directory is expected | Action |
+|-------------------------------------|--------|
+| `{config_dir}` at its default, `.../{internal_org}/{internal_name}`, is a regular file | Delete it, create the directory, log it |
+| `{config_dir}` set to `/etc/aliases`, or to any path outside that tree, and a file is there | **Do not delete.** Error naming the path |
+| A link, at the app's own path, that points to a file | **Do not delete.** The link was made on purpose ("Symlinked App Paths"): error |
+
+### Directory Validation Rules
+
+| Rule | Description |
+|------|-------------|
+| **Existence and type** | What must be there, creating what is missing, and wrong types: "Path Checks" |
+| **Permissions (root)** | Directories: `0755`, Files: `0644`, PID: `0644`, except the private paths below |
+| **Permissions (user)** | Directories: `0700`, Files: `0600`, PID: `0600` |
+| **Backup archives** | Created `0600`, owned by the service identity `{internal_name}:{internal_name}`. A root-run `--maintenance backup` (and any other root write into `{backup_dir}`) chowns every file and directory it creates to the service identity, so the service can later read, verify and prune them. A retention sweep that cannot delete a file logs a WARN with the path and mode, continues, and never fails the backup |
+| **Private paths (root AND user mode)** | Directories `0700` and files `0600`, whoever runs the server, on: `{config_dir}/server.yml`, `{config_dir}/secrets.yml`, `{config_dir}/setup_token.txt` (the setup-token hash, while setup is pending), `{config_dir}/server.d/` and its drop-ins, `{data_dir}/assets/`, `{config_dir}/ssl/`, `{config_dir}/tor/`, `{config_dir}/i2p/`, `{data_dir}/security/` and `{data_dir}/tor/` INCLUDING `tor/site/`, each with EVERYTHING below it. `secrets.yml` holds `server.token`, the encryption key and every other credential, and an operator may hand-write a secret into `server.yml` or a drop-in until the next start moves it, so those files are private too. Files and directories are CREATED with these modes (never created `0644`/`0755` and fixed later) |
+| **Private path enforcement** | `enforcePrivate` runs on every private path at every start, BEFORE the first read of `server.yml` and BEFORE any child process (tor, i2pd) is spawned. A wrong mode is FIXED, never reported as a config load failure; only a path that is neither private nor fixable stops the start, with an error naming the path and its mode (never any content). The unit test builds the tree at `0755`/`0644` and asserts every private path ends `0700`/`0600`, `tor/site` and `server.yml` included |
+| **Windows private ACL (system mode)** | Under `%ProgramData%` the inherited ACL lets `BUILTIN\Users` read, so every private path gets a PROTECTED ACL (inheritance removed) granting Full Control only to `NT SERVICE\{internal_name}` (the service identity), `NT AUTHORITY\SYSTEM` and `BUILTIN\Administrators`, applied to the directory with inheritance to its children (`icacls "{path}" /inheritance:r /grant:r "NT SERVICE\{internal_name}:(OI)(CI)F" "NT AUTHORITY\SYSTEM:(OI)(CI)F" "BUILTIN\Administrators:(OI)(CI)F"`, or the equivalent `SetNamedSecurityInfo` call). User mode keeps the ACL inherited from `%APPDATA%` and `%LOCALAPPDATA%`, which already is user-only. `enforcePrivate` applies it at every start like the Unix modes |
+| **PID directory (root)** | `/var/run/{internal_org}/{internal_name}/`, one directory per service, `0755`, owned by `{internal_name}:{internal_name}`, created in the root phase (PART 8 startup step 8b) or by the init script before the start. Never a directory shared between services of one org: a service account can then remove only its own PID file on shutdown and can never touch another service's |
+| **Validate writable** | Not being able to read and write an app directory is a major bug: fail fast. The one exception is `{backup_dir}`, which may be remote: the server starts and backups go to `{data_dir}/backup/` until it is back ("Backup Directory Fallback", PART 21) |
+| **Log on create** | Log directory creation at INFO level |
+| **Every start** | Creation, ownership and modes are checked and repaired on EVERY start (PART 8 startup steps 8a-8d, or step 9 in user mode), recursively on every app path except `{backup_dir}`, whose directory alone is handled; only an entry whose owner or mode differs is changed, and each repair is logged at INFO with the path and the old and new values |
+| **Never world-writable** | The only modes the app uses are `0700`/`0600` (private and user mode), `0755`/`0644` (general paths in system mode) and `2750`/`0640` (the audit log group, PART 8 step 8d3). No path the app owns is ever group- or world-writable (`0777`, `0666`, `0775`, `0664`, sticky `1777` included); such a bit is removed at the next start |
+
+### Symlinked App Paths
+
+**Any path the app owns may be a symlink to a place the operator chooses**, for example `{config_dir}/server.d` -> `/my_external_dir`, `{data_dir}/assets` -> `/srv/{some_dir}/assets`, or the SQLite file `{db_dir}/server.db` -> `/opt/databases/{project_name}/server.db`. The app uses the link as if the target were at that path.
+
+| Rule | Behavior |
+|------|----------|
+| **Which paths** | Every app directory (`{config_dir}`, `{data_dir}`, `{cache_dir}`, `{log_dir}`, `{backup_dir}`, `{db_dir}`, and every directory below them such as `server.d/`, `assets/`, `ssl/`, `tor/`) and every app file (`server.yml`, `secrets.yml`, the database files) may be a symlink; the target may be anywhere |
+| **Resolution** | Resolved once per start (the real path, all link levels), before the root phase uses it, and logged at INFO as `{path} -> {target}`. A dangling link to a missing DIRECTORY gets that directory created at the target (with its parents); a dangling link to a missing file is treated as the missing file (created at the target when the app creates that file). A link loop, or a link whose target cannot be resolved, is an error naming the path; for a required path it is a startup error, for an optional one a WARN and the feature stays off |
+| **Ownership and modes** | The every-start repair (PART 8 startup steps 8c and 8d, or step 9 in user mode) applies to the TARGET exactly as it would to the original path: the same owner and the same modes (`{backup_dir}`: the directory itself only). A target the service cannot change (an NFS root-squash mount, a read-only mount, a file the process does not own) is used as it is with ONE warning per start naming the path, under the same read-only rules as "Configuration Files" → Permissions, EXCEPT a private path ("Private paths") whose target group or others can access: it cannot be made private, so the start stops with the error of "Private path enforcement" |
+| **Nested links** | The recursive repair never follows a symlink it finds INSIDE an app tree: only the app paths above are resolved. A symlink inside an app tree (an individual drop-in in `server.d/`, an image in `assets/`) may point anywhere and is READ through the link, but the app never writes, chowns or chmods it; a change to a key that such a drop-in supplies is refused like any read-only file ("Where a change is written"), and an asset behind such a link cannot be replaced or deleted from the admin panel |
+| **SQLite** | The database is opened at its RESOLVED path, so SQLite's `-wal`, `-shm` and `-journal` files sit beside the real file, on the same filesystem; the target directory must be writable by the service user (it is repaired like the file). A backup copies the content of the target, and a restore writes through to the target, never replacing the link with a file |
+| **Never replaced** | The app never replaces a symlink with a real file or directory: an atomic write (temporary file, fsync, rename) happens in the TARGET's directory, and the old-layout rename of `yaml.d/` to `server.d/` renames the link, not its target |
+
+### Implementation
+
+```rust
+use std::fs;
+use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use anyhow::{Context, Result};
+
+// ensure_dir creates directory with proper permissions if it doesn't exist
+pub fn ensure_dir(path: &Path, is_root: bool) -> Result<()> {
+    let perm_mode = if is_root { 0o755 } else { 0o700 };
+
+    fs::create_dir_all(path)
+        .with_context(|| format!("failed to create directory {}", path.display()))?;
+
+    fs::set_permissions(path, fs::Permissions::from_mode(perm_mode))
+        .with_context(|| format!("failed to set permissions on {}", path.display()))?;
+
+    // Verify writable
+    let test_file = path.join(".write-test");
+    fs::write(&test_file, b"")
+        .with_context(|| format!("directory {} is not writable", path.display()))?;
+    let _ = fs::remove_file(&test_file);
+
+    Ok(())
+}
+
+// ensure_pid_file creates PID file directory and validates path
+pub fn ensure_pid_file(path: &Path, is_root: bool) -> Result<()> {
+    let dir = path.parent().unwrap_or(Path::new("."));
+    ensure_dir(dir, is_root)
+}
+```
+
+### PID File Handling
+
+**Stale PID detection is REQUIRED.** A crash or kill -9 leaves stale PID files.
+
+**Two PID files, never one:** the server's OWN PID file is `/var/run/{internal_org}/{internal_name}/{internal_name}.pid` (steps 11-12 of the startup). A service manager that needs a PID file of its own (OpenRC `pidfile` with `command_background=true`, FreeBSD `daemon -P`, SysV `start-stop-daemon --make-pidfile`) uses a DIFFERENT path, `/var/run/{internal_org}-{internal_name}.pid`; sharing the path makes the server read the supervisor's PID as its own and exit "already running".
+
+**Containers and Windows: no PID file.** On Windows the Service Control Manager tracks the process, so the PID file steps are skipped there too (`--status` on Windows asks the Service Control Manager for the service state and the health endpoint for health; when the SCM query itself fails (access denied, RPC error, service not installed) the report is still written, with the service state shown as `unknown` plus the failure class, and the exit code follows the health result alone). When `is_container()` is true, skip PID file creation and checking entirely (the `server.pid: true` config default is ignored, exactly as it is on Windows, where the setting has no effect). On Unix outside containers `server.pid: false` skips the PID file steps (11 and 12) entirely, so a second instance is then not detected by PID. The container runtime supervises the process, and PIDs are namespace-local - a PID file on a mounted volume read from the host or another container points at the wrong process or produces a false "already running".
+
+```rust
+use std::fs;
+use std::path::Path;
+use anyhow::Result;
+
+// check_pid_file checks if PID file exists and if the process is still running.
+// Returns (is_running, pid).
+pub fn check_pid_file(pid_path: &Path) -> Result<(bool, u32)> {
+    let data = match fs::read_to_string(pid_path) {
+        Ok(d) => d,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            // No PID file, not running
+            return Ok((false, 0));
+        }
+        Err(e) => return Err(e.into())
+    };
+
+    let pid: u32 = match data.trim().parse() {
+        Ok(p) => p,
+        Err(_) => {
+            // Corrupt PID file - remove it
+            let _ = fs::remove_file(pid_path);
+            return Ok((false, 0));
+        }
+    };
+
+    if !is_process_running(pid) {
+        // Stale PID file - remove it
+        let _ = fs::remove_file(pid_path);
+        return Ok((false, 0));
+    }
+
+    if !is_our_process(pid) {
+        // PID was reused by another process - remove stale file
+        let _ = fs::remove_file(pid_path);
+        return Ok((false, 0));
+    }
+
+    Ok((true, pid))
+}
+
+// Platform-specific process checks — see src/pid/pid_unix.rs and pid_windows.rs
+
+// own_exe_name is the file name of the running executable as installed. Users may rename any binary, so every identity check
+// compares against this value and never against the literal {project_name}; the -cli binary still differs because it is a
+// different file with its own name.
+pub fn own_exe_name() -> String {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| "{project_name}".to_string())
+}
+
+// --- src/pid/pid_unix.rs ---
+// #[cfg(unix)]
+
+// is_process_running checks if a process with given PID exists (Unix)
+#[cfg(unix)]
+pub fn is_process_running(pid: u32) -> bool {
+    // send signal 0 to check existence without delivering a signal
+    let rc = unsafe { libc::kill(pid as libc::pid_t, 0) };
+    if rc == 0 {
+        return true;
+    }
+    // EPERM means the process exists but belongs to another user - it IS running
+    std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
+// is_our_process verifies the process is actually our binary (Unix)
+#[cfg(unix)]
+pub fn is_our_process(pid: u32) -> bool {
+    // Linux: read /proc/{pid}/exe symlink
+    let exe_link = format!("/proc/{}/exe", pid);
+    if let Ok(exe_path) = std::fs::read_link(&exe_link) {
+        return exe_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            // Exact match against this binary's own (possibly renamed) name - substring matching would also match the -cli binary
+            .map(|n| n == own_exe_name())
+            .unwrap_or(false);
+    }
+    // macOS/BSD: fall back to ps
+    is_our_process_darwin(pid)
+}
+
+#[cfg(unix)]
+fn is_our_process_darwin(pid: u32) -> bool {
+    let output = std::process::Command::new("ps")
+        .args(["-p", &pid.to_string(), "-o", "comm="])
+        .output();
+    match output {
+        // Exact match against this binary's own (possibly renamed) name - substring matching would also match the -cli binary
+        Ok(o) => std::path::Path::new(String::from_utf8_lossy(&o.stdout).trim())
+            .file_name()
+            .map(|n| n.to_string_lossy() == own_exe_name())
+            .unwrap_or(false),
+        Err(_) => false
+    }
+}
+
+// --- src/pid/pid_windows.rs ---
+// #[cfg(windows)]
+
+// is_process_running checks if a process with given PID exists (Windows)
+#[cfg(windows)]
+pub fn is_process_running(pid: u32) -> bool {
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION
+    };
+    use windows::Win32::Foundation::CloseHandle;
+    unsafe {
+        match OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+            Ok(handle) => {
+                let _ = CloseHandle(handle);
+                true
+            }
+            Err(_) => false
+        }
+    }
+}
+
+// is_our_process verifies the process is actually our binary (Windows)
+#[cfg(windows)]
+pub fn is_our_process(pid: u32) -> bool {
+    use windows::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+        PROCESS_NAME_WIN32
+    };
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::core::PWSTR;
+    unsafe {
+        let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+            return false;
+        };
+        let mut buf = vec![0u16; 260];
+        let mut size = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(
+            handle,
+            PROCESS_NAME_WIN32,
+            PWSTR(buf.as_mut_ptr()),
+            &mut size,
+        )
+        .is_ok();
+        let _ = CloseHandle(handle);
+        if !ok {
+            return false;
+        }
+        let name = String::from_utf16_lossy(&buf[..size as usize]);
+        std::path::Path::new(&name)
+            .file_name()
+            .and_then(|n| n.to_str())
+            // Exact match (case-insensitive) against this binary's own (possibly renamed) name - substring matching would also match the -cli binary
+            .map(|n| n.to_lowercase() == own_exe_name().to_lowercase())
+            .unwrap_or(false)
+    }
+}
+
+// write_pid_file writes current process PID to file
+pub fn write_pid_file(pid_path: &Path) -> Result<()> {
+    // Containers: skip entirely - the runtime supervises the process, and a
+    // namespace-local pid in a PID file is wrong when read across namespaces
+    if is_container() {
+        return Ok(());
+    }
+
+    let (running, existing_pid) = check_pid_file(pid_path)?;
+    if running {
+        anyhow::bail!("already running (pid {})", existing_pid);
+    }
+    let pid = std::process::id();
+    fs::write(pid_path, pid.to_string())?;
+    Ok(())
+}
+
+// remove_pid_file removes PID file on shutdown
+pub fn remove_pid_file(pid_path: &Path) -> Result<()> {
+    fs::remove_file(pid_path)?;
+    Ok(())
+}
+```
+
+**Startup Flow:**
+
+```
+0. Running in a container (is_container()) -> skip PID file entirely
+1. Check if PID file exists
+   ├─► No  → Create PID file, start server
+   └─► Yes → Read PID from file
+             ├─► Process running AND is our binary → Exit "already running"
+             ├─► Process running BUT different binary → Remove stale, start
+             └─► Process not running → Remove stale, start
+```
+
+**Shutdown Flow:**
+
+```
+1. Receive SIGTERM/SIGINT
+2. Graceful shutdown, in this order:
+   a. Set the shutdown flag (readiness reports not-ready), then stop accepting new connections
+   b. Close long-lived connections (SSE, WebSocket, long-poll) with a clean close
+      (SSE: send `event: shutdown` then end the stream); clients reconnect with
+      backoff + jitter (SSE sends `retry: 3000`), they never wait on a dead socket
+   c. Drain in-flight requests (bounded by the shutdown timeout)
+   d. Stop child processes (Tor, I2P), close the database, then flush logs last
+3. Remove PID file
+4. Exit
+```
+
+**Important:**
+- Always remove PID file in signal handlers
+- Use drop guards + signal handler for cleanup
+- Check for stale PIDs on EVERY startup
+- Verify process identity to handle PID reuse
+
+### Socket Files
+
+- A socket path holds a socket or nothing ("Path Checks"); anything else there is a wrong type and is left alone
+- A stale socket, one that answers no connection, is removed before listening; a socket that answers is never removed
+
+---
 
 # PART 9: ERROR HANDLING & CACHING
 

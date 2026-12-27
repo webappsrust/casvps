@@ -536,7 +536,6 @@ are mounted only when that provider is enabled.
 | JSON | `/api/{api_version}/jokes/random` | Bearer token with route permission | Text. |
 | Text | `/api/{api_version}/server/healthz.txt` | Public | Flat `key: value` health fields; the JSON route also negotiates this format with `Accept: text/plain`. |
 | JSON | `/api/{api_version}/users/{username}` | Authenticated user | Text. |
-| GET | `/api/{api_version}/server/metrics[/{service}]` | Bearer token with route permission | Same per-service token. |
 | GET | `/api/metrics[/{service}]` | Bearer token with route permission | Same per-service token. |
 | GET | `/api/{api_version}` | Bearer token with route permission | None. |
 | GET | `/api/swagger` | Bearer token with route permission | None. |

@@ -17,6 +17,7 @@
 ## Key rules
 
 - Multi-user, organizations, and custom domains are independently scoped by PARTS 34–36 and their dependency rules.
+- SPEC.md marks PARTS 34, 35, and 36 REQUIRED for CasVPS; implement all three completely.
 - Client-side theme/language preferences do not by themselves activate multi-user support.
 - IDEA.md declares product behavior; it does not activate optional implementation PARTS.
 

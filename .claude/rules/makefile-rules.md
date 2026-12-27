@@ -16,7 +16,7 @@
 
 ## Key rules
 
-- Required targets include build, test, release, docker, clean, and help.
+- The Makefile has exactly six targets: build, test, release, docker, clean, and help.
 - Use the exact target semantics and environment variables specified by PART 26.
 - Makefile is for local development; CI uses explicit provider-native commands.
 

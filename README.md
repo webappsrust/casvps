@@ -49,10 +49,11 @@ docker compose -f docker/docker-compose.yml up -d
 ```
 
 Configuration and application data are stored in `volumes/config` and
-`volumes/data`. Review the [installation and configuration guides](https://github.com/webappsrust/casvps/tree/main/docs)
+`volumes/data`. Review the [installation guide](https://github.com/webappsrust/casvps/blob/main/docs/installation.md)
+and [configuration reference](https://github.com/webappsrust/casvps/blob/main/docs/configuration.md)
 before exposing the management service. For a single-container option that
-bundles PostgreSQL, Valkey, Tor, and I2P, see the all-in-one installation
-guide in the [documentation tree](https://github.com/webappsrust/casvps/tree/main/docs).
+bundles PostgreSQL, Valkey, Tor, and I2P, see the
+[all-in-one installation guide](https://github.com/webappsrust/casvps/blob/main/docs/installation.md#all-in-one-container).
 
 ### Linux binary and system service
 
@@ -72,8 +73,8 @@ optional `gui` feature provide the native client interface.
 casvps-cli --help
 ```
 
-See the [client guide](https://github.com/webappsrust/casvps/tree/main/docs) for installation, server discovery,
-configuration, authentication, and command usage. Client settings use each
+See the [client guide](https://github.com/webappsrust/casvps/blob/main/docs/cli.md)
+for installation, server discovery, configuration, authentication, and command usage. Client settings use each
 platform's per-user configuration, data, cache, and log directories.
 
 ## Configuration
@@ -83,8 +84,8 @@ Compose mounts configuration at `volumes/config` and application data at
 `volumes/data`. Keep these directories writable by the service, protect
 `secrets.yml`, and include the data directory in the deployment's backup plan.
 
-See the [configuration reference](https://github.com/webappsrust/casvps/tree/main/docs) for listener,
-networking, database, and secret settings.
+See the [configuration reference](https://github.com/webappsrust/casvps/blob/main/docs/configuration.md)
+for listener, networking, database, and secret settings.
 
 ## API
 
@@ -98,18 +99,19 @@ curl -q -LSsf https://YOUR_SERVER/api/v1/server/healthz
 ```
 
 Replace `YOUR_SERVER` with the server address. The browser API documentation is
-available at `/server/docs/swagger`; see the [API guide](https://github.com/webappsrust/casvps/tree/main/docs) for the
-route families and authentication model.
+available at `/server/docs/swagger`; see the
+[API guide](https://github.com/webappsrust/casvps/blob/main/docs/api.md)
+for route families and the authentication model.
 
 ## Other
 
-- [Installation and deployment](https://github.com/webappsrust/casvps/tree/main/docs)
-- [Developer workspace catalog](https://github.com/webappsrust/casvps/tree/main/docs)
-- [Remote agent guide](https://github.com/webappsrust/casvps/tree/main/docs)
-- [Security guidance](https://github.com/webappsrust/casvps/tree/main/docs)
-- [Integrations](https://github.com/webappsrust/casvps/tree/main/docs)
-- [Translations](https://github.com/webappsrust/casvps/tree/main/docs)
-- [Troubleshooting and development notes](https://github.com/webappsrust/casvps/tree/main/docs)
+- [Installation and deployment](https://github.com/webappsrust/casvps/blob/main/docs/installation.md)
+- [Developer workspaces](https://github.com/webappsrust/casvps/blob/main/docs/workspaces.md)
+- [Remote agent guide](https://github.com/webappsrust/casvps/blob/main/docs/agent.md)
+- [Security guidance](https://github.com/webappsrust/casvps/blob/main/docs/security.md)
+- [Integrations](https://github.com/webappsrust/casvps/blob/main/docs/integrations.md)
+- [Translations](https://github.com/webappsrust/casvps/blob/main/docs/translating.md)
+- [Development guide](https://github.com/webappsrust/casvps/blob/main/docs/development.md)
 
 ## Development
 
@@ -124,7 +126,7 @@ make test
 
 The project uses `casjaysdev/rust:latest` and stores build output and Cargo
 caches in a project-scoped temporary directory. Read the development guide in
-the [documentation tree](https://github.com/webappsrust/casvps/tree/main/docs)
+the [development guide](https://github.com/webappsrust/casvps/blob/main/docs/development.md)
 before running CI-equivalent checks.
 
 ## Disclaimer

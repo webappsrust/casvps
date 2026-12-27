@@ -13,6 +13,7 @@
 
 - Read the complete relevant PART before acting and follow its cross-references.
 - Read files before editing, search before creating, preserve existing changes, and report meaningful findings while fixing them.
+- Before changing a topic or identifier, inventory and classify its names, synonyms, limits, and rule words across the working set; resolve every remaining match.
 - Verify changes with the required checks; do not report completion while checks fail or remain unrun.
 - Keep AI.md, IDEA.md, SPEC.md, source, tests, README, API descriptions, and docs aligned.
 

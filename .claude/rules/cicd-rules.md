@@ -18,6 +18,7 @@
 
 - Server artifacts follow SPEC.md Linux-only support; CLI and agent artifacts follow all seven AI.md targets: Linux amd64/arm64, Darwin amd64/arm64, Windows amd64/arm64, and FreeBSD amd64.
 - Release channels, immutable tags, rolling devel behavior, checksums, SBOM, and release notes follow PART 28.
+- GitHub Pages documentation builds use the GitHub-only `docs.yml`; it builds on documentation changes even when Pages deployment is disabled.
 - Verify workflow changes with the required provider gate in the primary session.
 
 For complete details, see AI.md PART 28.

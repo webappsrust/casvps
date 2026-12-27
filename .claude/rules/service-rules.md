@@ -19,5 +19,6 @@
 - Service commands are explicit argument vectors with bounded execution, not shell interpolation.
 - Startup, cancellation, readiness, and graceful shutdown follow PART 24.
 - Supported host service integrations follow PART 25 and the active server configuration.
+- The CasVPS server drops to its service identity and retains only the SPEC.md-authorized `CAP_NET_ADMIN`; it never retains UID 0.
 
 For complete details, see AI.md PART 24, 25.

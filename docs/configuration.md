@@ -134,6 +134,19 @@ with changed keys but no secret values. The settings API returns `{ "log":
 { ... }, "allowed_types": { ... } }`; TLS file names are presented relative
 to `{config_dir}/ssl/`, without exposing secret file paths.
 
+The remote syslog sink emits RFC 5424 messages over UDP (default port 514),
+octet-counted TCP (default port 514), or TLS over TCP (default port 6514,
+peer verification enabled by default). An absolute Unix socket path is
+supported for UDP and TCP only. An explicit host port overrides the transport
+default. TLS uses the operating system trust store plus any configured CA
+file; optional client certificate and key files enable mutual TLS, and the
+key file must have mode `0600`. The TLS files are resolved inside
+`{config_dir}/ssl/`; they remain node-local in Cluster Mode and are included
+in backups at the same paths. Debug events are forwarded only when
+`log.syslog.forward_debug` is true and debug logging is producing them. Queue
+overflow drops the newest event and logs a rate-limited local warning. Remote
+delivery retries in the background and never holds up an application request.
+
 ## Environment variables
 
 Every-start variables override files for the current process. The following

@@ -17,6 +17,7 @@
 ## Key rules
 
 - PART 29 defines test classes, coverage, fixtures, and development commands.
+- The default Rust line-coverage gate is 60%; do not lower it or exclude source files to pass.
 - PART 30 defines MkDocs/ReadTheDocs structure and required docs.
 - PART 31 defines locale resolution, complete locale parity, accessible behavior, and translation workflow.
 

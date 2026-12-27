@@ -19,5 +19,6 @@
 - Linux, macOS, Windows, and FreeBSD support follows PART 3, with project overrides only in SPEC.md.
 - The server host is Linux AMD64/ARM64 per SPEC.md; that does not reduce the companion CLI target matrix.
 - `LICENSE.md` is the root license file and includes complete third-party attribution.
+- Source is MIT licensed; every shipped binary is GPL-3.0-or-later, with each dependency's required notices preserved.
 
 For complete details, see AI.md PART 2, 3, 4.

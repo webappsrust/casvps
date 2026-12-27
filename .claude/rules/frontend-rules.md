@@ -12,6 +12,7 @@
 
 - Keep pages responsive, accessible, theme-aware, and consistent with shared server-rendered components.
 - Provide the required light and dark themes, keyboard behavior, error pages, and no-JavaScript flows.
+- Keep templates free of inline CSS, style blocks, and event-handler attributes; use progressive enhancement only.
 - Keep browser pages, API behavior, translations, route inventory, and operator docs synchronized.
 
 ## Key rules

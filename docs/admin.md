@@ -12,6 +12,10 @@ internal hyphens. Leading and trailing hyphens and reserved route names are
 rejected. Invalid values loaded from configuration fall back to
 `administration`.
 
+Administrator usernames cannot match a literal server section such as
+`agents`, `backup`, `cluster`, `logs`, `nodes`, `security`, or `users`. This
+keeps each administrator's own profile routes separate from server controls.
+
 ## Dashboard and page map
 
 | Page | Purpose |
@@ -92,7 +96,7 @@ rejected. Invalid values loaded from configuration fall back to
 | `/server/{admin_path}/announcements` | Enable or disable site announcement banners and replace the announcement list; its CSRF-protected `POST` action pairs with `PATCH /api/{api_version}/server/{admin_path}/announcements`. |
 | `/server/{admin_path}/logs` | Access, server, error, audit, security, and debug log views and downloads. The Logs page also has a Log Settings panel for log formats, access custom formats, compression, and syslog, plus a format-test form that renders one built-in sample without writing a log or contacting a sink. Save settings with its CSRF-protected form; validation errors identify the rejected key. `/logs/audit` is the searchable audit page. |
 | `GET /server/{admin_path}/logs/{type}/export` | Download filtered log entries from the Logs page. The form carries the current search and time filters, selects `text`, `json`, or configured security-log `cef`, and caps the export at 100,000 entries. The download is streamed as a no-store attachment and audited as `log.exported`. |
-| `POST /server/{admin_path}/logs/settings` | Save the Log Settings panel on the Logs page. The form covers access, server, error, audit, security, and debug formats; access custom-format strings; compression; and syslog enablement, debug forwarding, address, transport, app name, facility, TLS peer verification, and TLS file names. Changes are validated, saved, hot-reloaded without a restart, and audited as `config.updated` with changed keys but no secret values. |
+| `POST /server/{admin_path}/logs/settings` | Save the Log Settings panel on the Logs page. The form covers access, server, error, audit, security, and debug formats; access custom-format strings; compression; and remote syslog settings. The syslog sink supports UDP, octet-counted TCP, TLS, and Unix sockets for UDP/TCP; TLS file names resolve under `{config_dir}/ssl/`. Changes are validated, saved, hot-reloaded without a restart, and audited as `config.updated` with changed keys but no secret values. |
 | `POST /server/{admin_path}/logs/test-format` | Render a sample entry for the selected log kind and format; the CSRF-protected form returns to the Logs page with the rendered line or a validation error. |
 | `/server/{admin_path}/logs/audit` | Search and filter audit events. |
 | `/server/{admin_path}/logs/security/fail2ban` | Generate and preview the Fail2ban filter and jail files for the operator to install; the page does not change Fail2ban or the firewall and returns `409` with an explanation when the security log format is not `fail2ban`. |
@@ -128,6 +132,26 @@ rejected. Invalid values loaded from configuration fall back to
 Feature-dependent pages appear only when their feature is enabled. CasVPS
 workload pages such as `/vms`, `/containers`, and `/storage` are outside the
 admin path and enforce resource ownership and role permissions.
+
+The metrics service is separate from the administrator dashboard. Scrapers use
+`/server/metrics` or `/server/metrics/prometheus`; Grafana imports the JSON from
+`/server/metrics/grafana`; `/server/metrics/loki` returns only the Loki delivery
+state. Each service requires its own bearer token from `secrets.yml`:
+`metrics.prometheus.token`, `metrics.grafana.token`, or
+`metrics.loki.token.pull`. Tokens are accepted only in the `Authorization`
+header. `/api/{api_version}/server/metrics/{service}` and
+`/api/metrics/{service}` are equivalent API aliases. The `/metrics[/{service}]`
+root aliases are controlled by `metrics.root.enabled` (enabled by default);
+none of these aliases redirects.
+Cache hit/miss/error counters are grouped by bounded cache purpose and backend.
+Memory cache size and bytes describe live entries. Redis and Valkey metrics use
+one bounded `INFO` response: size comes from the selected database's keyspace
+entry, while bytes and evictions come from the backend server's memory and
+stats sections. Shared backends therefore report server-wide memory and
+eviction totals. The scrape skips cache metrics if Redis does not answer within
+two seconds.
+Runtime memory gauges use the process resident and virtual memory values from
+the platform process snapshot; they do not expose allocator internals.
 
 ## Organization moderation API
 

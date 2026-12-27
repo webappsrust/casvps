@@ -11,6 +11,7 @@
 ## CRITICAL - ALWAYS DO
 
 - Keep health and version endpoints, versioned project APIs, and compatibility routes distinct as specified.
+- Use the PART 14 RouteRegistry as the only API, PAGE, and INTERNAL mount source; derive route inventory, OpenAPI, GraphQL parity, MCP tools, and docs from its metadata.
 - Document every endpoint in the route inventory and generated API description; keep handler and route behavior aligned.
 - Validate certificate material and renewal ownership before serving or replacing it.
 

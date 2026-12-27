@@ -12,12 +12,12 @@
 
 - Implement the required server and `casvps-cli` binaries with the specified metadata and command behavior.
 - Keep `--help`, `--version`, configuration flags, maintenance commands, and docs synchronized.
-- Build and publish client artifacts for all six required target triples; server runtime remains Linux-only under SPEC.md.
+- Build and publish client artifacts for all seven required target triples; server runtime remains Linux AMD64/ARM64 only under SPEC.md.
 
 ## Key rules
 
 - Only `-h` and `-v` use short forms where PART 8 specifies them.
 - The CLI follows the connected server's published update channel and verifies downloads before replacement.
-- Agent support is optional; the companion CLI is mandatory.
+- The companion CLI is mandatory; IDEA.md enables the agent component for this project.
 
 For complete details, see AI.md PART 7, 8, 33.

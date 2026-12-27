@@ -21,5 +21,6 @@
 - Database drivers, cache backends, and cluster behavior must match the declared configuration and supported aliases.
 - Sanitize or escape user-controlled content before rendering; keep security events and logs free of credentials.
 - Treat proxy headers as untrusted unless the peer is an explicitly trusted proxy.
+- Keep ownership, encryption, retention, and restore boundaries distinct for server data and user data.
 
 For complete details, see AI.md PART 9, 10, 11, 32.

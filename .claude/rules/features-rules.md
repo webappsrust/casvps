@@ -19,5 +19,6 @@
 - Notification and SMTP behavior must surface errors to callers and follow the required message format.
 - Scheduler tasks obey persisted leases, timeouts, retries, cancellation, and shutdown behavior.
 - GeoIP data provenance and licensing are documented; metrics use the specified scrape format.
+- Backup jobs, complete-server archives, workload archives, and restore operations keep their separate source and safety contracts.
 
 For complete details, see AI.md PART 18–23.

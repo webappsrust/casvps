@@ -19,5 +19,6 @@
 - Compose behavior must match server configuration, required network ports, persistent data paths, and the declared Linux architectures.
 - Keep container startup, health checks, signals, and graceful shutdown aligned with application behavior.
 - Test and development artifacts use project-scoped temporary storage.
+- Verify every shipped image contains the required runtime packages and reports Tor readiness according to PART 27.
 
 For complete details, see AI.md PART 27.

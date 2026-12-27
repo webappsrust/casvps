@@ -16,7 +16,8 @@
 
 ## Key rules
 
-- YAML is the server configuration format; invalid values must fail with actionable errors.
+- YAML is the server configuration format; a missing, null, empty, or invalid value falls through to the next lower layer, with a warning for invalid input.
+- Reject an unreadable or malformed configuration source as specified and preserve the last-known-good runtime configuration on a rejected reload.
 - Production, development, and test modes each follow their specified startup and safety behavior.
 - Project-specific configuration belongs in the documented namespace; do not add aliases without specification.
 

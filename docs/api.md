@@ -872,17 +872,24 @@ the export is ready, after expiry, or without access returns not found.
 Custom-domain management is available to users at `/users/domains`, to
 organization owners/admins at `/orgs/{slug}/domains`, and to Server Admins at
 `/server/{admin_path}/domains`, beneath the versioned API prefix. User and
-organization resources support GET/POST collection, GET/DELETE domain,
-POST verification, GET DNS instructions, GET/POST SSL configuration, and POST
-SSL renewal. The administrator resource supports GET collection, GET/DELETE
-domain, POST suspend/unsuspend, and POST SSL renewal.
+organization resources support GET/POST collection, GET/DELETE domain, POST
+target, subdomain-covering, and web-use settings, POST verification, GET DNS
+instructions, GET/POST SSL configuration, and POST SSL renewal. The
+administrator resource supports GET collection, GET/DELETE domain, POST
+suspend/unsuspend, and POST SSL renewal.
 
-Domain creation returns a TXT verification record and cached public IP
-addresses in its DNS instructions. The current DNS response does not provide a
-CNAME target; do not invent one. The project template does not define the
-target source, so CNAME guidance remains unresolved. TXT verification is
-implemented separately from traffic routing. Domain verification can also be
-triggered by the owner from the server-rendered domain page. Scheduled
-verification retries run every 15 minutes, custom-domain SSL renewal runs
-daily at 04:00, and expired pending-domain cleanup runs daily at 05:00, using
-the scheduler's configured timezone.
+Domain creation and DNS-instruction responses include the TXT verification
+record, the resolved primary FQDN as a CNAME target when available, and cached
+or resolved public addresses for A/AAAA routing when available. When the
+primary FQDN or public addresses cannot be resolved, the response omits those
+values and says routing guidance is not available yet. TXT verification is
+separate from traffic routing. Domains under the same owner's verified
+covering domain are created verified with no individual token and do not count
+toward owner limits. Verification retries run every 15 minutes, custom-domain
+SSL renewal runs daily at 04:00, and expired pending-domain cleanup runs daily
+at 05:00, using the scheduler's configured timezone.
+
+Custom-domain names cannot use the server's resolved FQDN or any name beneath
+it. Reserved PART 16 route names and name patterns are also rejected at
+creation and ignored by covered-subdomain resolution, using the same shared
+namespace rules as user and organization slugs.

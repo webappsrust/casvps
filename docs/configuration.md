@@ -720,7 +720,6 @@ recommended value.
 | `features.custom_domains.max_domains_per_org` | integer | `20` | No | Domains per organization (0 = unlimited) |
 | `features.custom_domains.require_ssl` | boolean | `true` | No | Require TLS on every custom domain |
 | `features.custom_domains.allow_apex` | boolean | `true` | No | Allow apex domains |
-| `features.custom_domains.allow_subdomain` | boolean | `true` | No | Allow subdomains |
 | `features.custom_domains.allow_wildcard` | boolean | `false` | No | Allow wildcard domains |
 | `features.custom_domains.verification_ttl` | duration | `24h` | No | Verification token lifetime |
 | `features.custom_domains.reserved` | list | `["localhost", "*.local", "*.test", "*.example", "*.invalid"]` | No | Domains that cannot be used (list) |
